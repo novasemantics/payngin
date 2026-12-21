@@ -5,6 +5,32 @@ All notable changes to `novasemantics/payngin` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-21
+
+### Added
+
+- Stripe gateway driver (`stripe` / `Payngin::stripe()`) using the Stripe REST API
+  directly with Laravel's HTTP client: Checkout Session initiation, server-side session
+  verification, lookup and full/partial refunds. No Stripe SDK is required.
+- Currency support expanded to `NPR`, `INR`, `USD`, `EUR`, `GBP`, `AUD`, `CAD`, `SGD`,
+  `AED` and zero-decimal `JPY`, with per-currency symbols and decimals.
+- Stripe accepts all configured currencies; the Nepali gateways remain NPR-only.
+- Optional Stripe metadata via `PaymentRequest::option('metadata', [...])`.
+- Single-reference API:
+  - eSewa, Fonepay and ConnectIPS drivers generate a 16-character alphanumeric reference id.
+  - Khalti uses its `pidx`; Stripe uses its Checkout Session `cs_...` id.
+  - `Initiation::$referenceId` is the only payment reference to store; `PaymentResult::$referenceId` matches it.
+  - `PaymentResult::$transactionId` remains the provider transaction id for refunds (Khalti `transaction_id`, Stripe PaymentIntent `pi_...`).
+
+### Changed
+
+- `PaymentRequest::make(Money $amount)` no longer takes a merchant reference.
+- Removed `Initiation::$gatewayReference` and `Initiation::lookupReference()`; `Initiation::toArray()` uses `reference_id`.
+- `lookup(string $referenceId, Money $amount)` now requires both arguments for every driver. eSewa, Fonepay and ConnectIPS use the amount; Khalti and Stripe ignore it.
+- Renamed generic "paisa" terminology to "minor units" across code, config, tests and docs: `Money::$minorUnits`, `Money::npr(int $minorUnits)`, Khalti config `min_amount_minor_units` and ConnectIPS `parseMinorUnits`.
+- `CONNECTIPS_BASE_URL` config default is now `null` so `live` requires an explicit base URL as documented.
+- README rewritten with concise usage, DTO reference, gateway notes, configuration and refunds sections; added logo assets and Packagist badges.
+
 ## [0.1.0] - 2026-12-21
 
 Initial public release. The package is a stateless, Stripe-like Laravel payment SDK. The

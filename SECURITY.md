@@ -4,10 +4,11 @@
 
 | Version | Supported |
 |---|---|
-| 0.1.x | Yes |
+| 0.2.x | Yes |
+| 0.1.x | No — superseded by 0.2.0 |
 | < 0.1 | No — internal snapshots of a superseded architecture |
 
-Security fixes are made against the current 0.1.x line.
+Security fixes are made against the current 0.2.x line.
 
 ## Reporting a vulnerability
 
