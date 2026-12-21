@@ -62,12 +62,14 @@ final class KhaltiDriver extends AbstractDriver implements SupportsRefunds
             );
         }
 
+        $merchantReference = $this->generateReferenceId();
+
         $payload = [
             'return_url' => $returnUrl,
             'website_url' => $this->websiteUrl(),
             'amount' => $request->amount->amount(),
-            'purchase_order_id' => $request->reference,
-            'purchase_order_name' => $request->description ?? $request->reference,
+            'purchase_order_id' => $merchantReference,
+            'purchase_order_name' => $request->description ?? $merchantReference,
         ];
 
         $customer = $request->customer?->toArray();
@@ -142,7 +144,7 @@ final class KhaltiDriver extends AbstractDriver implements SupportsRefunds
             );
         }
 
-        return Initiation::redirect($data['payment_url'], $request->reference, $data['pidx']);
+        return Initiation::redirect($data['payment_url'], $data['pidx']);
     }
 
     public function verify(Request $request, ?Money $amount = null): PaymentResult
@@ -153,15 +155,12 @@ final class KhaltiDriver extends AbstractDriver implements SupportsRefunds
             throw InvalidCallbackException::because('Missing Khalti pidx.');
         }
 
-        $purchaseOrderId = $request->query('purchase_order_id');
-        $reference = is_string($purchaseOrderId) && $purchaseOrderId !== '' ? $purchaseOrderId : null;
-
-        return $this->lookupByPidx($pidx, $reference);
+        return $this->lookupByPidx($pidx);
     }
 
-    public function lookup(string $id, ?Money $amount = null): PaymentResult
+    public function lookup(string $referenceId, Money $amount): PaymentResult
     {
-        return $this->lookupByPidx($id, null);
+        return $this->lookupByPidx($referenceId);
     }
 
     public function refund(string $transactionId, RefundRequest $request): RefundResult
@@ -254,7 +253,7 @@ final class KhaltiDriver extends AbstractDriver implements SupportsRefunds
         return $this->config->requireString('website_url');
     }
 
-    private function lookupByPidx(string $pidx, ?string $reference): PaymentResult
+    private function lookupByPidx(string $pidx): PaymentResult
     {
         try {
             $response = $this->http()
@@ -269,7 +268,7 @@ final class KhaltiDriver extends AbstractDriver implements SupportsRefunds
         if ($response->status() === 404) {
             return new PaymentResult(
                 status: PaymentStatus::Failed,
-                reference: $reference,
+                referenceId: $pidx,
                 transactionId: null,
                 gatewayStatus: 'not_found',
                 raw: is_array($data) ? $data : [],
@@ -290,7 +289,7 @@ final class KhaltiDriver extends AbstractDriver implements SupportsRefunds
         if (! is_string($rawStatus) || trim($rawStatus) === '') {
             return new PaymentResult(
                 status: PaymentStatus::Ambiguous,
-                reference: $reference,
+                referenceId: $pidx,
                 raw: $data,
                 failureReason: 'unexpected_response',
             );
@@ -301,7 +300,7 @@ final class KhaltiDriver extends AbstractDriver implements SupportsRefunds
         if (is_string($responsePidx) && $responsePidx !== '' && ! hash_equals($pidx, $responsePidx)) {
             return new PaymentResult(
                 status: PaymentStatus::Ambiguous,
-                reference: $reference,
+                referenceId: $pidx,
                 gatewayStatus: $rawStatus,
                 raw: $data,
                 failureReason: 'pidx_mismatch',
@@ -337,7 +336,7 @@ final class KhaltiDriver extends AbstractDriver implements SupportsRefunds
         return new PaymentResult(
             status: $status,
             amount: $amount,
-            reference: $reference,
+            referenceId: $pidx,
             transactionId: is_string($transactionId) && $transactionId !== '' ? $transactionId : null,
             gatewayStatus: $rawStatus,
             raw: $data,

@@ -18,8 +18,7 @@ final readonly class Initiation implements JsonSerializable, Responsable
      */
     private function __construct(
         public InitiationType $type,
-        public string $reference,
-        public ?string $gatewayReference = null,
+        public string $referenceId,
         public ?string $url = null,
         public array $fields = [],
     ) {
@@ -32,12 +31,11 @@ final readonly class Initiation implements JsonSerializable, Responsable
         }
     }
 
-    public static function redirect(string $url, string $reference, ?string $gatewayReference = null): self
+    public static function redirect(string $url, string $referenceId): self
     {
         return new self(
             type: InitiationType::Redirect,
-            reference: $reference,
-            gatewayReference: $gatewayReference,
+            referenceId: $referenceId,
             url: $url,
         );
     }
@@ -45,19 +43,14 @@ final readonly class Initiation implements JsonSerializable, Responsable
     /**
      * @param  array<string, string>  $fields
      */
-    public static function formPost(string $url, array $fields, string $reference): self
+    public static function formPost(string $url, array $fields, string $referenceId): self
     {
         return new self(
             type: InitiationType::FormPost,
-            reference: $reference,
+            referenceId: $referenceId,
             url: $url,
             fields: $fields,
         );
-    }
-
-    public function lookupReference(): string
-    {
-        return $this->gatewayReference ?? $this->reference;
     }
 
     /**
@@ -67,14 +60,9 @@ final readonly class Initiation implements JsonSerializable, Responsable
     {
         $data = [
             'type' => $this->type->value,
-            'reference' => $this->reference,
+            'reference_id' => $this->referenceId,
+            'url' => $this->url,
         ];
-
-        if ($this->gatewayReference !== null) {
-            $data['gateway_reference'] = $this->gatewayReference;
-        }
-
-        $data['url'] = $this->url;
 
         if ($this->fields !== []) {
             $data['fields'] = $this->fields;

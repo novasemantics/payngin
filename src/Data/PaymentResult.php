@@ -15,7 +15,7 @@ final readonly class PaymentResult
     public function __construct(
         public PaymentStatus $status,
         public ?Money $amount = null,
-        public ?string $reference = null,
+        public ?string $referenceId = null,
         public ?string $transactionId = null,
         public ?string $gatewayStatus = null,
         public array $raw = [],

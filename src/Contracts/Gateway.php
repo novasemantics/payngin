@@ -23,5 +23,5 @@ interface Gateway
 
     public function verify(Request $request, ?Money $amount = null): PaymentResult;
 
-    public function lookup(string $id, ?Money $amount = null): PaymentResult;
+    public function lookup(string $referenceId, Money $amount): PaymentResult;
 }

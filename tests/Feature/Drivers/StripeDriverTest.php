@@ -44,10 +44,10 @@ function stripeSessionResponse(array $overrides = []): array
         'payment_status' => 'paid',
         'amount_total' => 150050,
         'currency' => 'usd',
-        'client_reference_id' => 'order-1',
+        'client_reference_id' => 'XXXXXXXXXXXXXXXX',
         'payment_intent' => 'pi_test_123',
         'url' => 'https://checkout.stripe.com/c/pay/cs_test_123',
-        'metadata' => ['reference' => 'order-1'],
+        'metadata' => ['reference_id' => 'XXXXXXXXXXXXXXXX'],
     ], $overrides);
 }
 
@@ -59,7 +59,7 @@ it('creates a Stripe Checkout Session using REST with the expected form payload 
     ]);
 
     $initiation = $driver->createPayment(
-        PaymentRequest::make(Money::of(150050, Currency::USD), 'order-1')
+        PaymentRequest::make(Money::of(150050, Currency::USD))
             ->description('Order #1')
             ->customer('Ram Bahadur', 'ram@example.com', '9800000000')
             ->successUrl('https://shop.test/success')
@@ -69,9 +69,7 @@ it('creates a Stripe Checkout Session using REST with the expected form payload 
 
     expect($initiation->type)->toBe(InitiationType::Redirect)
         ->and($initiation->url)->toBe('https://checkout.stripe.com/c/pay/cs_test_123')
-        ->and($initiation->reference)->toBe('order-1')
-        ->and($initiation->gatewayReference)->toBe('cs_test_123')
-        ->and($initiation->lookupReference())->toBe('cs_test_123');
+        ->and($initiation->referenceId)->toBe('cs_test_123');
 
     Http::assertSent(function (ClientRequest $request): bool {
         $data = $request->data();
@@ -87,9 +85,9 @@ it('creates a Stripe Checkout Session using REST with the expected form payload 
             && ($data['line_items'][0]['price_data']['unit_amount'] ?? null) === 150050
             && ($data['line_items'][0]['price_data']['product_data']['name'] ?? null) === 'Order #1'
             && ($data['line_items'][0]['quantity'] ?? null) === 1
-            && ($data['client_reference_id'] ?? null) === 'order-1'
+            && ($data['client_reference_id'] ?? null) === 'XXXXXXXXXXXXXXXX'
             && ($data['customer_email'] ?? null) === 'ram@example.com'
-            && ($data['metadata']['reference'] ?? null) === 'order-1'
+            && ($data['metadata']['reference_id'] ?? null) === 'XXXXXXXXXXXXXXXX'
             && ($data['metadata']['order_id'] ?? null) === '42'
             && ($data['metadata']['priority'] ?? null) === 'true';
     });
@@ -101,7 +99,7 @@ it('uses the failure URL as both Stripe return URLs when only failureUrl is prov
     Http::fake([STRIPE_SESSIONS_URL => Http::response(stripeSessionResponse())]);
 
     $driver->createPayment(
-        PaymentRequest::make(Money::of(5000, Currency::EUR), 'order-eur')
+        PaymentRequest::make(Money::of(5000, Currency::EUR))
             ->failureUrl('https://shop.test/cancel?order=1')
     );
 
@@ -120,7 +118,7 @@ it('does not duplicate an existing Checkout Session placeholder', function (): v
     Http::fake([STRIPE_SESSIONS_URL => Http::response(stripeSessionResponse())]);
 
     $driver->createPayment(
-        PaymentRequest::make(Money::npr(10000), 'order-npr')
+        PaymentRequest::make(Money::npr(10000))
             ->returnUrl('https://shop.test/return?session_id={CHECKOUT_SESSION_ID}')
     );
 
@@ -139,7 +137,7 @@ it('supports all configured currencies with Stripe minor-unit amounts', function
     Http::fake([STRIPE_SESSIONS_URL => Http::response(stripeSessionResponse())]);
 
     $driver->createPayment(
-        PaymentRequest::make(Money::of($amount, $currency), 'order-'.$currency->value)
+        PaymentRequest::make(Money::of($amount, $currency))
             ->returnUrl('https://shop.test/return')
     );
 
@@ -166,24 +164,20 @@ it('validates Stripe payment requests, metadata, and configuration', function ()
     $driver = stripeTestDriver();
     Http::fake();
 
-    expect(fn () => $driver->createPayment(PaymentRequest::make(Money::of(1000, Currency::USD), 'order-1')))
+    expect(fn () => $driver->createPayment(PaymentRequest::make(Money::of(1000, Currency::USD))))
         ->toThrow(InvalidPaymentRequestException::class)
         ->and(fn () => $driver->createPayment(
-            PaymentRequest::make(Money::of(1000, Currency::USD), 'order-1')
+            PaymentRequest::make(Money::of(1000, Currency::USD))
                 ->returnUrl('https://shop.test/return')
                 ->option('metadata', 'not-an-array')
         ))->toThrow(InvalidPaymentRequestException::class)
         ->and(fn () => $driver->createPayment(
-            PaymentRequest::make(Money::of(1000, Currency::USD), 'order-1')
+            PaymentRequest::make(Money::of(1000, Currency::USD))
                 ->returnUrl('https://shop.test/return')
                 ->option('metadata', ['bad key' => ['nested']])
         ))->toThrow(InvalidPaymentRequestException::class)
         ->and(fn () => $driver->createPayment(
-            PaymentRequest::make(Money::of(1000, Currency::USD), str_repeat('a', 201))
-                ->returnUrl('https://shop.test/return')
-        ))->toThrow(InvalidPaymentRequestException::class)
-        ->and(fn () => $driver->createPayment(
-            PaymentRequest::make(Money::of(1000, Currency::USD), 'order-long')
+            PaymentRequest::make(Money::of(1000, Currency::USD))
                 ->description(str_repeat('b', 251))
                 ->returnUrl('https://shop.test/return')
         ))->toThrow(InvalidPaymentRequestException::class)
@@ -198,7 +192,7 @@ it('rejects unsupported currencies for Nepal gateways but accepts them for Strip
     Http::fake([STRIPE_SESSIONS_URL => Http::response(stripeSessionResponse())]);
 
     expect(fn () => $stripe->createPayment(
-        PaymentRequest::make(Money::of(1000, Currency::USD), 'order-1')->returnUrl('https://shop.test/r')
+        PaymentRequest::make(Money::of(1000, Currency::USD))->returnUrl('https://shop.test/r')
     ))->not->toThrow(UnsupportedCurrencyException::class);
 
     $esewa = new EsewaDriver(new DriverConfig('esewa', [
@@ -207,7 +201,7 @@ it('rejects unsupported currencies for Nepal gateways but accepts them for Strip
     ]));
 
     expect(fn () => $esewa->createPayment(
-        PaymentRequest::make(Money::of(1000, Currency::USD), 'order-1')->returnUrl('https://shop.test/r')
+        PaymentRequest::make(Money::of(1000, Currency::USD))->returnUrl('https://shop.test/r')
     ))->toThrow(UnsupportedCurrencyException::class);
 });
 
@@ -217,7 +211,7 @@ it('maps Stripe initiation failures safely to InitiationFailedException', functi
 
     try {
         $driver->createPayment(
-            PaymentRequest::make(Money::of(1000, Currency::USD), 'order-fail')->returnUrl('https://shop.test/r')
+            PaymentRequest::make(Money::of(1000, Currency::USD))->returnUrl('https://shop.test/r')
         );
         $this->fail('Expected InitiationFailedException was not thrown.');
     } catch (InitiationFailedException $exception) {
@@ -262,7 +256,7 @@ it('never includes the Stripe secret key in initiation failure messages', functi
 
     try {
         $driver->createPayment(
-            PaymentRequest::make(Money::of(1000, Currency::USD), 'order-secret')->returnUrl('https://shop.test/r')
+            PaymentRequest::make(Money::of(1000, Currency::USD))->returnUrl('https://shop.test/r')
         );
         $this->fail('Expected InitiationFailedException was not thrown.');
     } catch (InitiationFailedException $exception) {
@@ -286,7 +280,7 @@ it('verifies Stripe Checkout returns by retrieving the Checkout Session server-s
     expect($result->status)->toBe(PaymentStatus::Paid)
         ->and($result->isPaid())->toBeTrue()
         ->and($result->amount)->toEqual(Money::of(150050, Currency::USD))
-        ->and($result->reference)->toBe('order-1')
+        ->and($result->referenceId)->toBe('cs_test_123')
         ->and($result->transactionId)->toBe('pi_test_123')
         ->and($result->gatewayStatus)->toBe('paid')
         ->and($result->failureReason)->toBeNull()
@@ -320,7 +314,7 @@ it('accepts a Stripe session id from a route parameter and rejects missing ids',
         ->toThrow(InvalidCallbackException::class)
         ->and(fn () => $driver->verify(Request::create('/callback/stripe', 'GET', ['session_id' => ''])))
         ->toThrow(InvalidCallbackException::class)
-        ->and(fn () => $driver->lookup(''))
+        ->and(fn () => $driver->lookup('', Money::of(1000, Currency::USD)))
         ->toThrow(InvalidPaymentRequestException::class);
 
     Http::assertNothingSent();
@@ -331,7 +325,7 @@ it('maps Stripe Checkout Session lookup statuses', function (array $session, Pay
 
     Http::fake([STRIPE_SESSIONS_URL.'/cs_lookup' => Http::response(array_merge(['id' => 'cs_lookup'], $session))]);
 
-    $result = $driver->lookup('cs_lookup');
+    $result = $driver->lookup('cs_lookup', Money::of(1000, Currency::USD));
 
     expect($result->status)->toBe($expected)
         ->and($result->failureReason)->toBe($failureReason)
@@ -349,21 +343,21 @@ it('maps Stripe Checkout Session lookup statuses', function (array $session, Pay
     'numeric string amount' => [['status' => 'complete', 'payment_status' => 'paid', 'amount_total' => '1000', 'currency' => 'usd'], PaymentStatus::Paid, null, Money::of(1000, Currency::USD)],
 ]);
 
-it('extracts payment intent ids from expanded or string Stripe session fields and metadata references', function (): void {
+it('extracts payment intent ids from expanded Stripe session fields and uses the session id as reference id', function (): void {
     $driver = stripeTestDriver();
 
     Http::fake([
         STRIPE_SESSIONS_URL.'/cs_expanded' => Http::response(stripeSessionResponse([
             'id' => 'cs_expanded',
-            'client_reference_id' => null,
-            'metadata' => ['reference' => 'order-meta'],
+            'client_reference_id' => 'IGNORED-MERCHANT-REFERENCE',
+            'metadata' => ['reference_id' => 'IGNORED-METADATA-REFERENCE'],
             'payment_intent' => ['id' => 'pi_expanded'],
         ])),
     ]);
 
-    $result = $driver->lookup('cs_expanded');
+    $result = $driver->lookup('cs_expanded', Money::of(1000, Currency::USD));
 
-    expect($result->reference)->toBe('order-meta')
+    expect($result->referenceId)->toBe('cs_expanded')
         ->and($result->transactionId)->toBe('pi_expanded');
 });
 
@@ -374,9 +368,10 @@ it('maps missing Stripe Checkout Sessions to Failed not_found and other failures
         STRIPE_SESSIONS_URL.'/cs_missing' => Http::response(['error' => ['message' => 'No such checkout.session']], 404),
     ]);
 
-    $missing = $driver->lookup('cs_missing');
+    $missing = $driver->lookup('cs_missing', Money::of(1000, Currency::USD));
 
     expect($missing->status)->toBe(PaymentStatus::Failed)
+        ->and($missing->referenceId)->toBe('cs_missing')
         ->and($missing->failureReason)->toBe('not_found')
         ->and($missing->gatewayStatus)->toBe('not_found')
         ->and($missing->amount)->toBeNull()
@@ -387,7 +382,7 @@ it('raises VerificationTransportException when Stripe session lookup fails', fun
     $driver = stripeTestDriver();
     $fake();
 
-    expect(fn () => $driver->lookup('cs_123'))->toThrow(VerificationTransportException::class);
+    expect(fn () => $driver->lookup('cs_123', Money::of(1000, Currency::USD)))->toThrow(VerificationTransportException::class);
 })->with([
     'unauthorized' => [fn () => Http::fake(['*' => Http::response(['error' => ['message' => 'Invalid API Key']], 401)])],
     'server error' => [fn () => Http::fake(['*' => Http::response([], 500)])],
@@ -479,7 +474,7 @@ it('uses custom Stripe base URLs and configures capabilities', function (): void
     ]);
 
     $driver->createPayment(
-        PaymentRequest::make(Money::of(1000, Currency::USD), 'order-proxy')->returnUrl('https://shop.test/r')
+        PaymentRequest::make(Money::of(1000, Currency::USD))->returnUrl('https://shop.test/r')
     );
 
     Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://stripe-proxy.test/v1/checkout/sessions');

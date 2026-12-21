@@ -46,26 +46,26 @@ final class FakeGateway implements Gateway
 
     public function createPayment(PaymentRequest $request): Initiation
     {
-        return Initiation::redirect('https://example.com/pay', $request->reference);
+        return Initiation::redirect('https://example.com/pay', 'FAKE-REFERENCE');
     }
 
     public function verify(Request $request, ?Money $amount = null): PaymentResult
     {
-        $reference = $request->input('reference');
+        $referenceId = $request->input('reference_id');
 
         return new PaymentResult(
             status: PaymentStatus::Pending,
             amount: $amount,
-            reference: is_string($reference) ? $reference : null,
+            referenceId: is_string($referenceId) ? $referenceId : null,
         );
     }
 
-    public function lookup(string $id, ?Money $amount = null): PaymentResult
+    public function lookup(string $referenceId, Money $amount): PaymentResult
     {
         return new PaymentResult(
             status: PaymentStatus::Pending,
             amount: $amount,
-            reference: $id,
+            referenceId: $referenceId,
         );
     }
 }

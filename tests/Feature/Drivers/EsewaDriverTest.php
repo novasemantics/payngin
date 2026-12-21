@@ -65,7 +65,7 @@ it('builds a signed eSewa form initiation with exact fields', function (): void 
     $driver = esewaTestDriver();
 
     $initiation = $driver->createPayment(
-        PaymentRequest::make(Money::npr(150050), 'order-esewa')
+        PaymentRequest::make(Money::npr(150050))
             ->successUrl('https://shop.test/success')
             ->failureUrl('https://shop.test/failure')
             ->option('properties', ['custom1' => 'value1', 'custom2' => 'value2'])
@@ -73,22 +73,21 @@ it('builds a signed eSewa form initiation with exact fields', function (): void 
 
     $expectedSignature = base64_encode(hash_hmac(
         'sha256',
-        'total_amount=1500.50,transaction_uuid=order-esewa,product_code=EPAYTEST',
+        'total_amount=1500.50,transaction_uuid=XXXXXXXXXXXXXXXX,product_code=EPAYTEST',
         ESEWA_TEST_SECRET,
         true,
     ));
 
     expect($initiation->type)->toBe(InitiationType::FormPost)
         ->and($initiation->url)->toBe('https://rc-epay.esewa.com.np/api/epay/main/v2/form')
-        ->and($initiation->reference)->toBe('order-esewa')
-        ->and($initiation->gatewayReference)->toBeNull()
+        ->and($initiation->referenceId)->toBe('XXXXXXXXXXXXXXXX')
         ->and($initiation->fields)->toBe([
             'amount' => '1500.50',
             'tax_amount' => '0',
             'product_service_charge' => '0',
             'product_delivery_charge' => '0',
             'total_amount' => '1500.50',
-            'transaction_uuid' => 'order-esewa',
+            'transaction_uuid' => 'XXXXXXXXXXXXXXXX',
             'product_code' => 'EPAYTEST',
             'success_url' => 'https://shop.test/success',
             'failure_url' => 'https://shop.test/failure',
@@ -103,7 +102,7 @@ it('uses returnUrl for both eSewa return fields and trims total amount decimals'
     $driver = esewaTestDriver();
 
     $initiation = $driver->createPayment(
-        PaymentRequest::make(Money::npr(150000), 'order-return')
+        PaymentRequest::make(Money::npr(150000))
             ->returnUrl('https://shop.test/after')
     );
 
@@ -113,7 +112,7 @@ it('uses returnUrl for both eSewa return fields and trims total amount decimals'
         ->and($initiation->fields['failure_url'])->toBe('https://shop.test/after')
         ->and($initiation->fields['signature'])->toBe(base64_encode(hash_hmac(
             'sha256',
-            'total_amount=1500.00,transaction_uuid=order-return,product_code=EPAYTEST',
+            'total_amount=1500.00,transaction_uuid=XXXXXXXXXXXXXXXX,product_code=EPAYTEST',
             ESEWA_TEST_SECRET,
             true,
         )));
@@ -122,22 +121,23 @@ it('uses returnUrl for both eSewa return fields and trims total amount decimals'
 it('uses live and overridden eSewa URLs', function (): void {
     $live = esewaTestDriver(['environment' => 'live']);
     $initiation = $live->createPayment(
-        PaymentRequest::make(Money::npr(1000), 'order-live')->returnUrl('https://shop.test/return')
+        PaymentRequest::make(Money::npr(1000))->returnUrl('https://shop.test/return')
     );
 
     expect($initiation->url)->toBe('https://epay.esewa.com.np/api/epay/main/v2/form');
+    $referenceId = $initiation->referenceId;
 
     Http::fake([
         'https://epay.esewa.com.np/api/epay/transaction/status/*' => Http::response([
             'product_code' => ESEWA_TEST_PRODUCT_CODE,
-            'transaction_uuid' => 'order-live',
+            'transaction_uuid' => $referenceId,
             'total_amount' => '10.00',
             'status' => 'COMPLETE',
             'ref_id' => 'REF-LIVE',
         ]),
     ]);
 
-    $result = $live->lookup('order-live', Money::npr(1000));
+    $result = $live->lookup($referenceId, Money::npr(1000));
 
     expect($result->status)->toBe(PaymentStatus::Paid)
         ->and($result->transactionId)->toBe('REF-LIVE');
@@ -152,20 +152,21 @@ it('uses live and overridden eSewa URLs', function (): void {
         'status_url' => 'https://custom.test/status',
     ]);
     $customInitiation = $custom->createPayment(
-        PaymentRequest::make(Money::npr(1000), 'order-custom')->returnUrl('https://shop.test/return')
+        PaymentRequest::make(Money::npr(1000))->returnUrl('https://shop.test/return')
     );
 
     expect($customInitiation->url)->toBe('https://custom.test/form');
+    $customReferenceId = $customInitiation->referenceId;
 
     Http::fake([
         'https://custom.test/status*' => Http::response([
-            'transaction_uuid' => 'order-custom',
+            'transaction_uuid' => $customReferenceId,
             'total_amount' => '10.00',
             'status' => 'PENDING',
         ]),
     ]);
 
-    expect($custom->lookup('order-custom', Money::npr(1000))->status)->toBe(PaymentStatus::Pending);
+    expect($custom->lookup($customReferenceId, Money::npr(1000))->status)->toBe(PaymentStatus::Pending);
 
     Http::assertSent(fn (ClientRequest $request): bool => str_starts_with($request->url(), 'https://custom.test/status'));
 });
@@ -176,23 +177,20 @@ it('validates eSewa payment request references, URLs, and properties', function 
     expect(fn () => $driver->createPayment($makeRequest()))
         ->toThrow(InvalidPaymentRequestException::class);
 })->with([
-    'reference space' => [fn () => PaymentRequest::make(Money::npr(1000), 'order esewa')->returnUrl('https://shop.test/return')],
-    'reference underscore' => [fn () => PaymentRequest::make(Money::npr(1000), 'order_esewa')->returnUrl('https://shop.test/return')],
-    'reference unicode' => [fn () => PaymentRequest::make(Money::npr(1000), 'order-é')->returnUrl('https://shop.test/return')],
-    'missing successUrl' => [fn () => PaymentRequest::make(Money::npr(1000), 'order-1')->failureUrl('https://shop.test/failure')],
-    'missing failureUrl' => [fn () => PaymentRequest::make(Money::npr(1000), 'order-1')->successUrl('https://shop.test/success')],
-    'missing both URLs' => [fn () => PaymentRequest::make(Money::npr(1000), 'order-1')],
-    'properties not array' => [fn () => PaymentRequest::make(Money::npr(1000), 'order-1')->returnUrl('https://shop.test/return')->option('properties', 'nope')],
-    'properties too many' => [fn () => PaymentRequest::make(Money::npr(1000), 'order-1')->returnUrl('https://shop.test/return')->option('properties', ['a' => 1, 'b' => 2, 'c' => 3, 'd' => 4])],
-    'properties nested value' => [fn () => PaymentRequest::make(Money::npr(1000), 'order-1')->returnUrl('https://shop.test/return')->option('properties', ['a' => ['nested']])],
-    'properties empty key' => [fn () => PaymentRequest::make(Money::npr(1000), 'order-1')->returnUrl('https://shop.test/return')->option('properties', ['' => 'value'])],
-    'properties numeric key' => [fn () => PaymentRequest::make(Money::npr(1000), 'order-1')->returnUrl('https://shop.test/return')->option('properties', ['value'])],
+    'missing successUrl' => [fn () => PaymentRequest::make(Money::npr(1000))->failureUrl('https://shop.test/failure')],
+    'missing failureUrl' => [fn () => PaymentRequest::make(Money::npr(1000))->successUrl('https://shop.test/success')],
+    'missing both URLs' => [fn () => PaymentRequest::make(Money::npr(1000))],
+    'properties not array' => [fn () => PaymentRequest::make(Money::npr(1000))->returnUrl('https://shop.test/return')->option('properties', 'nope')],
+    'properties too many' => [fn () => PaymentRequest::make(Money::npr(1000))->returnUrl('https://shop.test/return')->option('properties', ['a' => 1, 'b' => 2, 'c' => 3, 'd' => 4])],
+    'properties nested value' => [fn () => PaymentRequest::make(Money::npr(1000))->returnUrl('https://shop.test/return')->option('properties', ['a' => ['nested']])],
+    'properties empty key' => [fn () => PaymentRequest::make(Money::npr(1000))->returnUrl('https://shop.test/return')->option('properties', ['' => 'value'])],
+    'properties numeric key' => [fn () => PaymentRequest::make(Money::npr(1000))->returnUrl('https://shop.test/return')->option('properties', ['value'])],
 ]);
 
 it('rejects zero amounts and invalid URLs through PaymentRequest', function (): void {
-    expect(fn () => PaymentRequest::make(Money::npr(0), 'order-zero'))->toThrow(InvalidPaymentRequestException::class)
-        ->and(fn () => PaymentRequest::make(Money::npr(1000), 'order-1')->returnUrl('ftp://shop.test/return'))->toThrow(InvalidPaymentRequestException::class)
-        ->and(fn () => PaymentRequest::make(Money::npr(1000), 'order-1')->returnUrl('not-a-url'))->toThrow(InvalidPaymentRequestException::class);
+    expect(fn () => PaymentRequest::make(Money::npr(0)))->toThrow(InvalidPaymentRequestException::class)
+        ->and(fn () => PaymentRequest::make(Money::npr(1000))->returnUrl('ftp://shop.test/return'))->toThrow(InvalidPaymentRequestException::class)
+        ->and(fn () => PaymentRequest::make(Money::npr(1000))->returnUrl('not-a-url'))->toThrow(InvalidPaymentRequestException::class);
 });
 
 it('signs and verifies eSewa payloads with the signer', function (): void {
@@ -240,7 +238,7 @@ it('verifies a signed eSewa callback and maps COMPLETE to paid', function (): vo
     Http::fake([
         ESEWA_STATUS_URL.'*' => Http::response([
             'product_code' => ESEWA_TEST_PRODUCT_CODE,
-            'transaction_uuid' => 'order-esewa',
+            'transaction_uuid' => 'XXXXXXXXXXXXXXXX',
             'total_amount' => '1500.50',
             'status' => 'COMPLETE',
             'ref_id' => 'REF-123',
@@ -254,7 +252,7 @@ it('verifies a signed eSewa callback and maps COMPLETE to paid', function (): vo
     expect($result->status)->toBe(PaymentStatus::Paid)
         ->and($result->isPaid())->toBeTrue()
         ->and($result->amount)->toEqual(Money::npr(150050))
-        ->and($result->reference)->toBe('order-esewa')
+        ->and($result->referenceId)->toBe('order-esewa')
         ->and($result->transactionId)->toBe('REF-123')
         ->and($result->gatewayStatus)->toBe('COMPLETE')
         ->and($result->failureReason)->toBeNull()
@@ -281,7 +279,7 @@ it('uses the provided amount for the eSewa status query during verify', function
 
     Http::fake([
         ESEWA_STATUS_URL.'*' => Http::response([
-            'transaction_uuid' => 'order-esewa',
+            'transaction_uuid' => 'XXXXXXXXXXXXXXXX',
             'total_amount' => '1500.00',
             'status' => 'COMPLETE',
             'ref_id' => 'REF-456',
@@ -311,7 +309,7 @@ it('handles eSewa amounts formatted with thousands separators', function (): voi
     Http::fake([
         ESEWA_STATUS_URL.'*' => Http::response([
             'product_code' => ESEWA_TEST_PRODUCT_CODE,
-            'transaction_uuid' => 'order-esewa',
+            'transaction_uuid' => 'XXXXXXXXXXXXXXXX',
             'total_amount' => '1,000.0',
             'status' => 'COMPLETE',
             'ref_id' => 'REF-COMMA',
@@ -324,7 +322,7 @@ it('handles eSewa amounts formatted with thousands separators', function (): voi
 
     expect($result->status)->toBe(PaymentStatus::Paid)
         ->and($result->amount)->toEqual(Money::npr(100000))
-        ->and($result->reference)->toBe('order-esewa')
+        ->and($result->referenceId)->toBe('order-esewa')
         ->and($result->transactionId)->toBe('REF-COMMA');
 
     Http::assertSent(function (ClientRequest $request): bool {
@@ -415,11 +413,11 @@ it('raises VerificationTransportException for eSewa status API failures', functi
     'connection error' => [fn () => Http::fake(fn () => throw new ConnectionException('down'))],
 ]);
 
-it('requires the amount for eSewa lookup', function (): void {
+it('requires the amount argument for eSewa lookup', function (): void {
     $driver = esewaTestDriver();
     Http::fake();
 
-    expect(fn () => $driver->lookup('order-esewa'))->toThrow(InvalidPaymentRequestException::class);
+    expect(fn () => $driver->lookup('order-esewa'))->toThrow(ArgumentCountError::class);
 
     Http::assertNothingSent();
 });
@@ -435,7 +433,7 @@ it('maps eSewa status API responses to unified statuses', function (array $statu
 
     expect($result->status)->toBe($expected)
         ->and($result->failureReason)->toBe($failureReason)
-        ->and($result->reference)->toBe('txn-123');
+        ->and($result->referenceId)->toBe('txn-123');
 
     if ($expectedGatewayStatus !== null) {
         expect($result->gatewayStatus)->toBe($expectedGatewayStatus);
@@ -474,7 +472,7 @@ it('looks up eSewa status with the correct query and parses amounts', function (
 
     expect($result->status)->toBe(PaymentStatus::Paid)
         ->and($result->amount)->toEqual(Money::npr(150050))
-        ->and($result->reference)->toBe('txn-123')
+        ->and($result->referenceId)->toBe('txn-123')
         ->and($result->transactionId)->toBe('REF-999')
         ->and($result->gatewayStatus)->toBe('COMPLETE')
         ->and($result->failureReason)->toBeNull()

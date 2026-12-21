@@ -50,10 +50,9 @@ it('builds customers and omits nulls from array form', function (): void {
 });
 
 it('builds payment requests immutably', function (): void {
-    $original = PaymentRequest::make(Money::npr(150000), 'order-123');
+    $original = PaymentRequest::make(Money::npr(150000));
 
     expect($original->amount->amount())->toBe(150000)
-        ->and($original->reference)->toBe('order-123')
         ->and($original->description)->toBeNull()
         ->and($original->customer)->toBeNull()
         ->and($original->successUrl)->toBeNull()
@@ -70,7 +69,6 @@ it('builds payment requests immutably', function (): void {
 
     expect($original->description)->toBeNull()
         ->and($full->amount)->toBe($original->amount)
-        ->and($full->reference)->toBe('order-123')
         ->and($full->description)->toBe('Order #123')
         ->and($full->customer?->name)->toBe('Ram Bahadur')
         ->and($full->customer?->email)->toBe('ram@example.com')
@@ -89,7 +87,7 @@ it('builds payment requests immutably', function (): void {
 });
 
 it('sets both return urls with returnUrl', function (): void {
-    $original = PaymentRequest::make(Money::npr(1000), 'order-1');
+    $original = PaymentRequest::make(Money::npr(1000));
     $withReturn = $original->returnUrl('https://shop.test/payments/callback');
 
     expect($original->successUrl)->toBeNull()
@@ -99,7 +97,7 @@ it('sets both return urls with returnUrl', function (): void {
 });
 
 it('attaches customers to payment requests', function (): void {
-    $request = PaymentRequest::make(Money::npr(1000), 'order-1');
+    $request = PaymentRequest::make(Money::npr(1000));
     $customer = Customer::make('Sita', 'sita@example.com');
 
     $attached = $request->withCustomer($customer);
@@ -109,7 +107,7 @@ it('attaches customers to payment requests', function (): void {
 });
 
 it('accepts http and https urls on payment requests', function (): void {
-    $request = PaymentRequest::make(Money::npr(1000), 'order-1')
+    $request = PaymentRequest::make(Money::npr(1000))
         ->successUrl('http://example.com/success')
         ->failureUrl('https://example.com/failure');
 
@@ -120,28 +118,23 @@ it('accepts http and https urls on payment requests', function (): void {
 it('validates payment requests', function (Closure $make): void {
     $make();
 })->with([
-    'zero amount' => [fn () => PaymentRequest::make(Money::npr(0), 'order-1')],
-    'empty reference' => [fn () => PaymentRequest::make(Money::npr(100), '')],
-    'whitespace reference' => [fn () => PaymentRequest::make(Money::npr(100), '   ')],
-    'invalid success url' => [fn () => PaymentRequest::make(Money::npr(100), 'order-1')->successUrl('not-a-url')],
-    'non-http success url' => [fn () => PaymentRequest::make(Money::npr(100), 'order-1')->successUrl('ftp://example.com')],
-    'relative failure url' => [fn () => PaymentRequest::make(Money::npr(100), 'order-1')->failureUrl('/failure')],
-    'javascript return url' => [fn () => PaymentRequest::make(Money::npr(100), 'order-1')->returnUrl('javascript:alert(1)')],
+    'zero amount' => [fn () => PaymentRequest::make(Money::npr(0))],
+    'invalid success url' => [fn () => PaymentRequest::make(Money::npr(100))->successUrl('not-a-url')],
+    'non-http success url' => [fn () => PaymentRequest::make(Money::npr(100))->successUrl('ftp://example.com')],
+    'relative failure url' => [fn () => PaymentRequest::make(Money::npr(100))->failureUrl('/failure')],
+    'javascript return url' => [fn () => PaymentRequest::make(Money::npr(100))->returnUrl('javascript:alert(1)')],
 ])->throws(InvalidPaymentRequestException::class);
 
 it('builds redirect initiations', function (): void {
-    $initiation = Initiation::redirect('https://pay.example.com/checkout', 'order-1', 'gw-ref');
+    $initiation = Initiation::redirect('https://pay.example.com/checkout', 'order-1');
 
     expect($initiation->type)->toBe(InitiationType::Redirect)
-        ->and($initiation->reference)->toBe('order-1')
-        ->and($initiation->gatewayReference)->toBe('gw-ref')
+        ->and($initiation->referenceId)->toBe('order-1')
         ->and($initiation->url)->toBe('https://pay.example.com/checkout')
         ->and($initiation->fields)->toBe([])
-        ->and($initiation->lookupReference())->toBe('gw-ref')
         ->and($initiation->toArray())->toBe([
             'type' => 'redirect',
-            'reference' => 'order-1',
-            'gateway_reference' => 'gw-ref',
+            'reference_id' => 'order-1',
             'url' => 'https://pay.example.com/checkout',
         ])
         ->and($initiation->jsonSerialize())->toBe($initiation->toArray())
@@ -149,11 +142,10 @@ it('builds redirect initiations', function (): void {
 
     $plain = Initiation::redirect('https://pay.example.com/checkout', 'order-2');
 
-    expect($plain->lookupReference())->toBe('order-2')
-        ->and($plain->gatewayReference)->toBeNull()
+    expect($plain->referenceId)->toBe('order-2')
         ->and($plain->toArray())->toBe([
             'type' => 'redirect',
-            'reference' => 'order-2',
+            'reference_id' => 'order-2',
             'url' => 'https://pay.example.com/checkout',
         ])
         ->and(array_key_exists('gateway_reference', $plain->toArray()))->toBeFalse();
@@ -166,14 +158,12 @@ it('builds form post initiations', function (): void {
     ], 'order-1');
 
     expect($initiation->type)->toBe(InitiationType::FormPost)
-        ->and($initiation->reference)->toBe('order-1')
-        ->and($initiation->gatewayReference)->toBeNull()
+        ->and($initiation->referenceId)->toBe('order-1')
         ->and($initiation->url)->toBe('https://gateway.example.com/form')
         ->and($initiation->fields)->toBe(['amount' => '100.00', 'signature' => 'abc'])
-        ->and($initiation->lookupReference())->toBe('order-1')
         ->and($initiation->toArray())->toBe([
             'type' => 'form_post',
-            'reference' => 'order-1',
+            'reference_id' => 'order-1',
             'url' => 'https://gateway.example.com/form',
             'fields' => ['amount' => '100.00', 'signature' => 'abc'],
         ])
@@ -183,7 +173,7 @@ it('builds form post initiations', function (): void {
 it('renders json responses for initiation requests that expect json', function (): void {
     $request = Request::create('/pay', 'GET', [], [], [], ['HTTP_ACCEPT' => 'application/json']);
 
-    $redirect = Initiation::redirect('https://pay.example.com/checkout', 'order-1', 'gw-ref');
+    $redirect = Initiation::redirect('https://pay.example.com/checkout', 'order-1');
     $redirectResponse = $redirect->toResponse($request);
 
     expect($redirectResponse)->toBeInstanceOf(Response::class)
@@ -240,7 +230,7 @@ it('constructs payment results', function (): void {
 
     expect($default->status)->toBe(PaymentStatus::Pending)
         ->and($default->amount)->toBeNull()
-        ->and($default->reference)->toBeNull()
+        ->and($default->referenceId)->toBeNull()
         ->and($default->transactionId)->toBeNull()
         ->and($default->gatewayStatus)->toBeNull()
         ->and($default->raw)->toBe([])
@@ -250,7 +240,7 @@ it('constructs payment results', function (): void {
     $paid = new PaymentResult(
         status: PaymentStatus::Paid,
         amount: Money::npr(150050),
-        reference: 'order-1',
+        referenceId: 'order-1',
         transactionId: 'txn-1',
         gatewayStatus: 'COMPLETE',
         raw: ['status' => 'COMPLETE'],
@@ -258,7 +248,7 @@ it('constructs payment results', function (): void {
 
     expect($paid->isPaid())->toBeTrue()
         ->and($paid->amount?->amount())->toBe(150050)
-        ->and($paid->reference)->toBe('order-1')
+        ->and($paid->referenceId)->toBe('order-1')
         ->and($paid->transactionId)->toBe('txn-1')
         ->and($paid->gatewayStatus)->toBe('COMPLETE')
         ->and($paid->raw)->toBe(['status' => 'COMPLETE'])

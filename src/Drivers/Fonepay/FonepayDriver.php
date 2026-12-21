@@ -87,17 +87,9 @@ final class FonepayDriver extends AbstractDriver
             );
         }
 
-        $referenceLength = mb_strlen($request->reference);
-
-        if ($referenceLength < 3 || $referenceLength > 25) {
-            throw InvalidPaymentRequestException::forField(
-                'reference',
-                'Fonepay reference must be between 3 and 25 characters.'
-            );
-        }
-
+        $referenceId = $this->generateReferenceId();
         $remarks1 = $this->ensureMaxLength(
-            $request->description ?? $request->reference,
+            $request->description ?? $referenceId,
             160,
             'description'
         );
@@ -109,7 +101,7 @@ final class FonepayDriver extends AbstractDriver
         $params = [
             'PID' => $merchantCode,
             'MD' => 'P',
-            'PRN' => $request->reference,
+            'PRN' => $referenceId,
             'AMT' => $amount,
             'CRN' => 'NPR',
             'DT' => $date,
@@ -120,7 +112,7 @@ final class FonepayDriver extends AbstractDriver
 
         $params['DV'] = $this->signer->requestDv(
             $merchantCode,
-            $request->reference,
+            $referenceId,
             $amount,
             'NPR',
             $date,
@@ -132,7 +124,7 @@ final class FonepayDriver extends AbstractDriver
 
         $url = $this->clientApiBaseUrl().'/api/merchantRequest?'.http_build_query($params);
 
-        return Initiation::redirect($url, $request->reference);
+        return Initiation::redirect($url, $referenceId);
     }
 
     public function verify(Request $request, ?Money $amount = null): PaymentResult
@@ -189,19 +181,15 @@ final class FonepayDriver extends AbstractDriver
         return $this->verifyWithLegacyApi($params, $amountString);
     }
 
-    public function lookup(string $id, ?Money $amount = null): PaymentResult
+    public function lookup(string $referenceId, Money $amount): PaymentResult
     {
-        if ($amount === null) {
-            throw InvalidPaymentRequestException::because('Fonepay lookup requires the payment amount.');
-        }
-
         if (! $this->usesTxnVerification()) {
             throw InvalidPaymentRequestException::because(
                 'Fonepay lookup requires txnVerification credentials (username and password).'
             );
         }
 
-        return $this->verifyWithTxnApi($id, $this->formatAmount($amount), $id);
+        return $this->verifyWithTxnApi($referenceId, $this->formatAmount($amount), $referenceId);
     }
 
     /**
@@ -250,7 +238,7 @@ final class FonepayDriver extends AbstractDriver
             : $money->toDecimalString();
     }
 
-    private function verifyWithTxnApi(string $prn, string $amount, string $reference): PaymentResult
+    private function verifyWithTxnApi(string $prn, string $amount, string $referenceId): PaymentResult
     {
         $merchantCode = $this->merchantCode();
         $path = self::TXN_VERIFICATION_PATH;
@@ -294,13 +282,13 @@ final class FonepayDriver extends AbstractDriver
         }
 
         /** @var array<string, mixed> $data */
-        return $this->resultFromTxnResponse($data, $reference);
+        return $this->resultFromTxnResponse($data, $referenceId);
     }
 
     /**
      * @param  array<string, mixed>  $data
      */
-    private function resultFromTxnResponse(array $data, string $reference): PaymentResult
+    private function resultFromTxnResponse(array $data, string $referenceId): PaymentResult
     {
         $rawStatus = $data['paymentStatus'] ?? null;
 
@@ -324,7 +312,7 @@ final class FonepayDriver extends AbstractDriver
         return new PaymentResult(
             status: $status,
             amount: $providerAmount,
-            reference: $reference,
+            referenceId: $referenceId,
             transactionId: $trace,
             gatewayStatus: is_string($rawStatus) && trim($rawStatus) !== '' ? $rawStatus : null,
             raw: $data,
@@ -417,7 +405,7 @@ final class FonepayDriver extends AbstractDriver
             return new PaymentResult(
                 status: PaymentStatus::Paid,
                 amount: $providerAmount,
-                reference: $prn,
+                referenceId: $prn,
                 transactionId: $transactionId,
                 gatewayStatus: $gatewayStatus,
                 raw: $raw,
@@ -427,7 +415,7 @@ final class FonepayDriver extends AbstractDriver
         if (! $success || in_array($responseCode, ['failed', 'cancel', 'cancelled'], true)) {
             return new PaymentResult(
                 status: PaymentStatus::Failed,
-                reference: $prn,
+                referenceId: $prn,
                 transactionId: $transactionId,
                 gatewayStatus: $gatewayStatus,
                 raw: $raw,
@@ -437,7 +425,7 @@ final class FonepayDriver extends AbstractDriver
 
         return new PaymentResult(
             status: PaymentStatus::Ambiguous,
-            reference: $prn,
+            referenceId: $prn,
             transactionId: $transactionId,
             gatewayStatus: $gatewayStatus,
             raw: $raw,

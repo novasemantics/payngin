@@ -59,13 +59,6 @@ final class EsewaDriver extends AbstractDriver
         $this->assertCurrency($request->amount);
         $this->assertAmountWithinBounds($request->amount);
 
-        if (preg_match('/^[A-Za-z0-9-]+$/', $request->reference) !== 1) {
-            throw InvalidPaymentRequestException::forField(
-                'reference',
-                'eSewa reference may contain only letters, numbers and hyphens.'
-            );
-        }
-
         if ($request->successUrl === null) {
             throw InvalidPaymentRequestException::forField('successUrl', 'eSewa requires a successUrl.');
         }
@@ -74,6 +67,7 @@ final class EsewaDriver extends AbstractDriver
             throw InvalidPaymentRequestException::forField('failureUrl', 'eSewa requires a failureUrl.');
         }
 
+        $referenceId = $this->generateReferenceId();
         $total = $request->amount->toDecimalString();
         $productCode = $this->productCode();
         $signedFieldNames = 'total_amount,transaction_uuid,product_code';
@@ -84,14 +78,14 @@ final class EsewaDriver extends AbstractDriver
             'product_service_charge' => '0',
             'product_delivery_charge' => '0',
             'total_amount' => $total,
-            'transaction_uuid' => $request->reference,
+            'transaction_uuid' => $referenceId,
             'product_code' => $productCode,
             'success_url' => $request->successUrl,
             'failure_url' => $request->failureUrl,
             'signed_field_names' => $signedFieldNames,
             'signature' => $this->signer->signRequest(
                 $total,
-                $request->reference,
+                $referenceId,
                 $productCode,
                 $this->secretKey(),
             ),
@@ -101,7 +95,7 @@ final class EsewaDriver extends AbstractDriver
             $fields['properties['.$key.']'] = $value;
         }
 
-        return Initiation::formPost($this->formUrl(), $fields, $request->reference);
+        return Initiation::formPost($this->formUrl(), $fields, $referenceId);
     }
 
     public function verify(Request $request, ?Money $amount = null): PaymentResult
@@ -167,7 +161,7 @@ final class EsewaDriver extends AbstractDriver
         return new PaymentResult(
             status: $result->status,
             amount: $callbackAmount,
-            reference: $transactionUuid,
+            referenceId: $transactionUuid,
             transactionId: $transactionId,
             gatewayStatus: $result->gatewayStatus,
             raw: ['callback' => $data, 'status' => $statusData],
@@ -175,16 +169,9 @@ final class EsewaDriver extends AbstractDriver
         );
     }
 
-    public function lookup(string $id, ?Money $amount = null): PaymentResult
+    public function lookup(string $referenceId, Money $amount): PaymentResult
     {
-        if ($amount === null) {
-            throw InvalidPaymentRequestException::forField(
-                'amount',
-                'eSewa lookup requires the payment amount.'
-            );
-        }
-
-        $statusData = $this->requestStatus($id, $amount->toDecimalString());
+        $statusData = $this->requestStatus($referenceId, $amount->toDecimalString());
         $result = $this->resultFromStatus($statusData);
 
         $providerAmount = $this->parseProviderMoney(
@@ -199,7 +186,7 @@ final class EsewaDriver extends AbstractDriver
         return new PaymentResult(
             status: $result->status,
             amount: $providerAmount,
-            reference: $id,
+            referenceId: $referenceId,
             transactionId: $transactionId,
             gatewayStatus: $result->gatewayStatus,
             raw: $statusData,

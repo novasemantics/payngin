@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Novasemantics\Payngin\Contracts\Driver as DriverContract;
 use Novasemantics\Payngin\Contracts\SupportsRefunds;
 use Novasemantics\Payngin\Data\Capabilities;
@@ -57,7 +58,7 @@ abstract class AbstractDriver implements DriverContract
 
     abstract public function verify(Request $request, ?Money $amount = null): PaymentResult;
 
-    abstract public function lookup(string $id, ?Money $amount = null): PaymentResult;
+    abstract public function lookup(string $referenceId, Money $amount): PaymentResult;
 
     protected function supportsPartialRefunds(): bool
     {
@@ -133,6 +134,11 @@ abstract class AbstractDriver implements DriverContract
     protected function nowInNepal(): CarbonImmutable
     {
         return NepalTime::now();
+    }
+
+    protected function generateReferenceId(): string
+    {
+        return Str::upper(Str::random(16));
     }
 
     protected function ensureMaxLength(string $value, int $maxLength, string $field): string

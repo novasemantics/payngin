@@ -132,7 +132,7 @@ it('builds a signed Fonepay redirect URL using Nepal dates, remarks, and amount 
         $driver = fonepayTestDriver();
 
         $initiation = $driver->createPayment(
-            PaymentRequest::make(Money::npr(150050), 'order-fp')
+            PaymentRequest::make(Money::npr(150050))
                 ->description('Order #1')
                 ->returnUrl('https://shop.test/return')
                 ->option('remarks2', 'Table 4')
@@ -147,7 +147,7 @@ it('builds a signed Fonepay redirect URL using Nepal dates, remarks, and amount 
 
     $expectedDv = (new FonepaySigner)->requestDv(
         FONEPAY_TEST_MERCHANT,
-        'order-fp',
+        'XXXXXXXXXXXXXXXX',
         '1500.50',
         'NPR',
         '12/21/2026',
@@ -158,15 +158,14 @@ it('builds a signed Fonepay redirect URL using Nepal dates, remarks, and amount 
     );
 
     expect($initiation->type)->toBe(InitiationType::Redirect)
-        ->and($initiation->reference)->toBe('order-fp')
-        ->and($initiation->gatewayReference)->toBeNull()
+        ->and($initiation->referenceId)->toBe('XXXXXXXXXXXXXXXX')
         ->and(parse_url($url, PHP_URL_SCHEME))->toBe('https')
         ->and(parse_url($url, PHP_URL_HOST))->toBe('dev-clientapi.fonepay.com')
         ->and(parse_url($url, PHP_URL_PATH))->toBe('/api/merchantRequest')
         ->and($query)->toBe([
             'PID' => FONEPAY_TEST_MERCHANT,
             'MD' => 'P',
-            'PRN' => 'order-fp',
+            'PRN' => 'XXXXXXXXXXXXXXXX',
             'AMT' => '1500.50',
             'CRN' => 'NPR',
             'DT' => '12/21/2026',
@@ -184,7 +183,7 @@ it('trims whole rupee amounts and defaults remarks for Fonepay', function (): vo
         $driver = fonepayTestDriver();
 
         $initiation = $driver->createPayment(
-            PaymentRequest::make(Money::npr(150000), 'order-whole')
+            PaymentRequest::make(Money::npr(150000))
                 ->failureUrl('https://shop.test/failure')
         );
     } finally {
@@ -195,7 +194,7 @@ it('trims whole rupee amounts and defaults remarks for Fonepay', function (): vo
     parse_str((string) parse_url((string) $initiation->url, PHP_URL_QUERY), $query);
 
     expect($query['AMT'])->toBe('1500')
-        ->and($query['R1'])->toBe('order-whole')
+        ->and($query['R1'])->toBe('XXXXXXXXXXXXXXXX')
         ->and($query['R2'])->toBe('N/A')
         ->and($query['RU'])->toBe('https://shop.test/failure');
 });
@@ -203,12 +202,12 @@ it('trims whole rupee amounts and defaults remarks for Fonepay', function (): vo
 it('uses Fonepay live and overridden client URLs', function (): void {
     $live = fonepayTestDriver(['environment' => 'live']);
     $liveInitiation = $live->createPayment(
-        PaymentRequest::make(Money::npr(1000), 'order-live')->returnUrl('https://shop.test/r')
+        PaymentRequest::make(Money::npr(1000))->returnUrl('https://shop.test/r')
     );
 
     $custom = fonepayTestDriver(['client_api_base_url' => 'https://proxy.test/client/']);
     $customInitiation = $custom->createPayment(
-        PaymentRequest::make(Money::npr(1000), 'order-custom')->returnUrl('https://shop.test/r')
+        PaymentRequest::make(Money::npr(1000))->returnUrl('https://shop.test/r')
     );
 
     expect(parse_url((string) $liveInitiation->url, PHP_URL_HOST))->toBe('clientapi.fonepay.com')
@@ -225,14 +224,12 @@ it('validates Fonepay request fields, references, URLs, and options before any H
 
     Http::assertNothingSent();
 })->with([
-    'missing returnUrl' => [fn () => PaymentRequest::make(Money::npr(1000), 'order-1')],
-    'reference too short' => [fn () => PaymentRequest::make(Money::npr(1000), 'ab')->returnUrl('https://shop.test/r')],
-    'reference too long' => [fn () => PaymentRequest::make(Money::npr(1000), str_repeat('a', 26))->returnUrl('https://shop.test/r')],
-    'description too long' => [fn () => PaymentRequest::make(Money::npr(1000), 'order-1')->description(str_repeat('a', 161))->returnUrl('https://shop.test/r')],
-    'remarks2 too long' => [fn () => PaymentRequest::make(Money::npr(1000), 'order-1')->option('remarks2', str_repeat('b', 51))->returnUrl('https://shop.test/r')],
-    'remarks2 not string' => [fn () => PaymentRequest::make(Money::npr(1000), 'order-1')->option('remarks2', ['x'])->returnUrl('https://shop.test/r')],
-    'invalid returnUrl' => [fn () => PaymentRequest::make(Money::npr(1000), 'order-1')->returnUrl('ftp://shop.test/r')],
-    'zero amount' => [fn () => PaymentRequest::make(Money::npr(0), 'order-1')->returnUrl('https://shop.test/r')],
+    'missing returnUrl' => [fn () => PaymentRequest::make(Money::npr(1000))],
+    'description too long' => [fn () => PaymentRequest::make(Money::npr(1000))->description(str_repeat('a', 161))->returnUrl('https://shop.test/r')],
+    'remarks2 too long' => [fn () => PaymentRequest::make(Money::npr(1000))->option('remarks2', str_repeat('b', 51))->returnUrl('https://shop.test/r')],
+    'remarks2 not string' => [fn () => PaymentRequest::make(Money::npr(1000))->option('remarks2', ['x'])->returnUrl('https://shop.test/r')],
+    'invalid returnUrl' => [fn () => PaymentRequest::make(Money::npr(1000))->returnUrl('ftp://shop.test/r')],
+    'zero amount' => [fn () => PaymentRequest::make(Money::npr(0))->returnUrl('https://shop.test/r')],
 ]);
 
 it('validates Fonepay configuration', function (): void {
@@ -268,7 +265,7 @@ it('verifies a Fonepay callback via txnVerification with exact body, basic auth,
     expect($result->status)->toBe(PaymentStatus::Paid)
         ->and($result->isPaid())->toBeTrue()
         ->and($result->amount)->toEqual(Money::npr(150050))
-        ->and($result->reference)->toBe('PRN123456789')
+        ->and($result->referenceId)->toBe('PRN123456789')
         ->and($result->transactionId)->toBe('TRACE1')
         ->and($result->gatewayStatus)->toBe('success')
         ->and($result->failureReason)->toBeNull()
@@ -401,7 +398,7 @@ it('maps Fonepay txnVerification responses for lookups', function (array $respon
 
     expect($result->status)->toBe($expected)
         ->and($result->failureReason)->toBe($failureReason)
-        ->and($result->reference)->toBe('PRN123456789')
+        ->and($result->referenceId)->toBe('PRN123456789')
         ->and($result->amount)->toEqual($expectedAmount);
 })->with([
     'success' => [['fonepayTraceId' => 'T1', 'paymentStatus' => 'success', 'requestedAmount' => '1500.50', 'totalTransactionAmount' => '1500.50'], PaymentStatus::Paid, null, Money::npr(150050)],
@@ -419,9 +416,6 @@ it('maps Fonepay txnVerification responses for lookups', function (array $respon
 it('validates Fonepay lookup requirements before any HTTP call', function (): void {
     $driver = fonepayTestDriver();
     Http::fake();
-
-    expect(fn () => $driver->lookup('PRN123456789'))
-        ->toThrow(InvalidPaymentRequestException::class, 'Fonepay lookup requires the payment amount.');
 
     $legacy = fonepayTestDriver(['verification_mode' => 'legacy']);
 
@@ -450,7 +444,7 @@ it('looks up Fonepay status via txnVerification with the id and formatted amount
     $result = $driver->lookup('PRN-LOOKUP-1', Money::npr(150000));
 
     expect($result->status)->toBe(PaymentStatus::Paid)
-        ->and($result->reference)->toBe('PRN-LOOKUP-1')
+        ->and($result->referenceId)->toBe('PRN-LOOKUP-1')
         ->and($result->transactionId)->toBe('TRACE-LOOKUP')
         ->and($result->amount)->toEqual(Money::npr(150000));
 
@@ -485,7 +479,7 @@ it('verifies Fonepay callbacks via legacy XML verification with a signed query',
 
     expect($result->status)->toBe(PaymentStatus::Paid)
         ->and($result->amount)->toEqual(Money::npr(150050))
-        ->and($result->reference)->toBe('PRN123456789')
+        ->and($result->referenceId)->toBe('PRN123456789')
         ->and($result->transactionId)->toBe('UNIQ1')
         ->and($result->gatewayStatus)->toBe('successful')
         ->and($result->failureReason)->toBeNull()
@@ -573,7 +567,7 @@ it('maps Fonepay legacy XML responses to unified statuses', function (string $xm
     expect($result->status)->toBe($expected)
         ->and($result->failureReason)->toBe($failureReason)
         ->and($result->amount)->toEqual($expectedAmount)
-        ->and($result->reference)->toBe('PRN123456789')
+        ->and($result->referenceId)->toBe('PRN123456789')
         ->and($result->transactionId)->toBe($expectedTransactionId);
 })->with([
     'successful' => ['<?xml version="1.0"?><response><success>true</success><response_code>successful</response_code><amount>1500.50</amount><uniqueId>UNIQ1</uniqueId></response>', PaymentStatus::Paid, null, Money::npr(150050), 'UNIQ1'],

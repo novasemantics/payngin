@@ -94,16 +94,8 @@ final class ConnectipsDriver extends AbstractDriver
         $this->assertCurrency($request->amount);
         $this->assertAmountWithinBounds($request->amount);
 
-        $referenceLength = mb_strlen($request->reference);
-
-        if ($referenceLength < 1 || $referenceLength > 20) {
-            throw InvalidPaymentRequestException::forField(
-                'reference',
-                'ConnectIPS reference must be between 1 and 20 characters.'
-            );
-        }
-
-        $remarks = $this->remarks($request);
+        $referenceId = $this->generateReferenceId();
+        $remarks = $this->remarks($request, $referenceId);
         $particulars = $this->particulars($request, $remarks);
         $amount = (string) $request->amount->amount();
 
@@ -111,11 +103,11 @@ final class ConnectipsDriver extends AbstractDriver
             'MERCHANTID' => $this->merchantId,
             'APPID' => $this->appId,
             'APPNAME' => $this->appName,
-            'TXNID' => $request->reference,
+            'TXNID' => $referenceId,
             'TXNDATE' => $this->nowInNepal()->format('d-m-Y'),
             'TXNCRNCY' => 'NPR',
             'TXNAMT' => $amount,
-            'REFERENCEID' => $request->reference,
+            'REFERENCEID' => $referenceId,
             'REMARKS' => $remarks,
             'PARTICULARS' => $particulars,
         ];
@@ -139,7 +131,7 @@ final class ConnectipsDriver extends AbstractDriver
 
         $fields['TOKEN'] = $token;
 
-        return Initiation::formPost($this->baseUrl.self::LOGIN_PATH, $fields, $request->reference);
+        return Initiation::formPost($this->baseUrl.self::LOGIN_PATH, $fields, $referenceId);
     }
 
     public function verify(Request $request, ?Money $amount = null): PaymentResult
@@ -157,16 +149,12 @@ final class ConnectipsDriver extends AbstractDriver
         return $this->validatetxn($txnId, $amount);
     }
 
-    public function lookup(string $id, ?Money $amount = null): PaymentResult
+    public function lookup(string $referenceId, Money $amount): PaymentResult
     {
-        if ($amount === null) {
-            throw InvalidPaymentRequestException::because('ConnectIPS verification requires the payment amount.');
-        }
-
-        return $this->validatetxn($id, $amount);
+        return $this->validatetxn($referenceId, $amount);
     }
 
-    private function remarks(PaymentRequest $request): string
+    private function remarks(PaymentRequest $request, string $referenceId): string
     {
         $remarks = $request->options['remarks'] ?? null;
 
@@ -175,7 +163,7 @@ final class ConnectipsDriver extends AbstractDriver
         }
 
         if (! is_string($remarks) || $remarks === '') {
-            $remarks = $request->description ?? $request->reference;
+            $remarks = $request->description ?? $referenceId;
         }
 
         return $this->ensureMaxLength($remarks, 50, 'remarks');
@@ -264,7 +252,7 @@ final class ConnectipsDriver extends AbstractDriver
         if (is_string($referenceId) && $referenceId !== '' && ! hash_equals($txnId, $referenceId)) {
             return new PaymentResult(
                 status: PaymentStatus::Ambiguous,
-                reference: $txnId,
+                referenceId: $txnId,
                 raw: $data,
                 failureReason: 'reference_mismatch',
             );
@@ -275,7 +263,7 @@ final class ConnectipsDriver extends AbstractDriver
         if (! is_string($rawStatus) || trim($rawStatus) === '') {
             return new PaymentResult(
                 status: PaymentStatus::Ambiguous,
-                reference: $txnId,
+                referenceId: $txnId,
                 raw: $data,
                 failureReason: 'unexpected_response',
             );
@@ -302,7 +290,7 @@ final class ConnectipsDriver extends AbstractDriver
         return new PaymentResult(
             status: $status,
             amount: $amount,
-            reference: $txnId,
+            referenceId: $txnId,
             transactionId: null,
             gatewayStatus: $rawStatus,
             raw: $data,

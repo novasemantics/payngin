@@ -154,7 +154,7 @@ it('builds an RSA-signed ConnectIPS form initiation using Nepal dates', function
     try {
         $driver = connectipsTestDriver();
         $initiation = $driver->createPayment(
-            PaymentRequest::make(Money::npr(150050), 'order-cips')
+            PaymentRequest::make(Money::npr(150050))
                 ->description('Order #1')
                 ->option('particulars', 'Policy 42')
         );
@@ -166,16 +166,15 @@ it('builds an RSA-signed ConnectIPS form initiation using Nepal dates', function
 
     expect($initiation->type)->toBe(InitiationType::FormPost)
         ->and($initiation->url)->toBe('https://uat.connectips.com/connectipswebgw/loginpage')
-        ->and($initiation->reference)->toBe('order-cips')
-        ->and($initiation->gatewayReference)->toBeNull()
+        ->and($initiation->referenceId)->toBe('XXXXXXXXXXXXXXXX')
         ->and($fields['MERCHANTID'])->toBe('550')
         ->and($fields['APPID'])->toBe('MER-550-APP-1')
         ->and($fields['APPNAME'])->toBe('Test Merchant')
-        ->and($fields['TXNID'])->toBe('order-cips')
+        ->and($fields['TXNID'])->toBe('XXXXXXXXXXXXXXXX')
         ->and($fields['TXNDATE'])->toBe('21-12-2026')
         ->and($fields['TXNCRNCY'])->toBe('NPR')
         ->and($fields['TXNAMT'])->toBe('150050')
-        ->and($fields['REFERENCEID'])->toBe('order-cips')
+        ->and($fields['REFERENCEID'])->toBe('XXXXXXXXXXXXXXXX')
         ->and($fields['REMARKS'])->toBe('Order #1')
         ->and($fields['PARTICULARS'])->toBe('Policy 42')
         ->and($fields['TOKEN'])->toBeString()
@@ -185,23 +184,23 @@ it('builds an RSA-signed ConnectIPS form initiation using Nepal dates', function
 it('defaults ConnectIPS remarks and particulars from description, reference, and options', function (): void {
     $driver = connectipsTestDriver();
 
-    $default = $driver->createPayment(PaymentRequest::make(Money::npr(1000), 'order-default'));
-    $description = $driver->createPayment(PaymentRequest::make(Money::npr(1000), 'order-desc')->description('Described'));
+    $default = $driver->createPayment(PaymentRequest::make(Money::npr(1000)));
+    $description = $driver->createPayment(PaymentRequest::make(Money::npr(1000))->description('Described'));
     $remarks = $driver->createPayment(
-        PaymentRequest::make(Money::npr(1000), 'order-remarks')->option('remarks', 'Custom remark')
+        PaymentRequest::make(Money::npr(1000))->option('remarks', 'Custom remark')
     );
     $particulars = $driver->createPayment(
-        PaymentRequest::make(Money::npr(1000), 'order-part')->option('remarks', 'Remark')->option('particulars', 'Custom particular')
+        PaymentRequest::make(Money::npr(1000))->option('remarks', 'Remark')->option('particulars', 'Custom particular')
     );
     $emptyOptions = $driver->createPayment(
-        PaymentRequest::make(Money::npr(1000), 'order-empty')
+        PaymentRequest::make(Money::npr(1000))
             ->description('Description fallback')
             ->option('remarks', '')
             ->option('particulars', '')
     );
 
-    expect($default->fields['REMARKS'])->toBe('order-default')
-        ->and($default->fields['PARTICULARS'])->toBe('order-default')
+    expect($default->fields['REMARKS'])->toBe('XXXXXXXXXXXXXXXX')
+        ->and($default->fields['PARTICULARS'])->toBe('XXXXXXXXXXXXXXXX')
         ->and($description->fields['REMARKS'])->toBe('Described')
         ->and($description->fields['PARTICULARS'])->toBe('Described')
         ->and($remarks->fields['REMARKS'])->toBe('Custom remark')
@@ -218,13 +217,12 @@ it('validates ConnectIPS request references, remarks, particulars, and options',
     expect(fn () => $driver->createPayment($makeRequest()))
         ->toThrow(InvalidPaymentRequestException::class);
 })->with([
-    'reference too long' => [fn () => PaymentRequest::make(Money::npr(1000), str_repeat('a', 21))],
-    'description too long for remarks' => [fn () => PaymentRequest::make(Money::npr(1000), 'order-1')->description(str_repeat('b', 51))],
-    'remarks option too long' => [fn () => PaymentRequest::make(Money::npr(1000), 'order-1')->option('remarks', str_repeat('c', 51))],
-    'particulars option too long' => [fn () => PaymentRequest::make(Money::npr(1000), 'order-1')->option('particulars', str_repeat('d', 101))],
-    'remarks not string' => [fn () => PaymentRequest::make(Money::npr(1000), 'order-1')->option('remarks', ['x'])],
-    'particulars not string' => [fn () => PaymentRequest::make(Money::npr(1000), 'order-1')->option('particulars', 123)],
-    'zero amount' => [fn () => PaymentRequest::make(Money::npr(0), 'order-1')],
+    'description too long for remarks' => [fn () => PaymentRequest::make(Money::npr(1000))->description(str_repeat('b', 51))],
+    'remarks option too long' => [fn () => PaymentRequest::make(Money::npr(1000))->option('remarks', str_repeat('c', 51))],
+    'particulars option too long' => [fn () => PaymentRequest::make(Money::npr(1000))->option('particulars', str_repeat('d', 101))],
+    'remarks not string' => [fn () => PaymentRequest::make(Money::npr(1000))->option('remarks', ['x'])],
+    'particulars not string' => [fn () => PaymentRequest::make(Money::npr(1000))->option('particulars', 123)],
+    'zero amount' => [fn () => PaymentRequest::make(Money::npr(0))],
 ]);
 
 it('validates ConnectIPS configuration and reports missing keys', function (): void {
@@ -261,12 +259,12 @@ it('validates ConnectIPS configuration and reports missing keys', function (): v
 
 it('supports ConnectIPS live, sandbox-default, overridden base URLs, and PEM private keys', function (): void {
     $sandboxDefault = connectipsTestDriver(['base_url' => null]);
-    $sandboxInitiation = $sandboxDefault->createPayment(PaymentRequest::make(Money::npr(1000), 'order-sandbox'));
+    $sandboxInitiation = $sandboxDefault->createPayment(PaymentRequest::make(Money::npr(1000)));
 
     expect($sandboxInitiation->url)->toBe('https://uat.connectips.com/connectipswebgw/loginpage');
 
     $live = connectipsTestDriver(['environment' => 'live', 'base_url' => 'https://login.connectips.com/']);
-    $liveInitiation = $live->createPayment(PaymentRequest::make(Money::npr(1000), 'order-live'));
+    $liveInitiation = $live->createPayment(PaymentRequest::make(Money::npr(1000)));
 
     expect($liveInitiation->url)->toBe('https://login.connectips.com/connectipswebgw/loginpage');
 
@@ -275,7 +273,7 @@ it('supports ConnectIPS live, sandbox-default, overridden base URLs, and PEM pri
         'certificate_password' => null,
         'private_key_path' => connectipsTestFixtureDir().'/test-key.pem',
     ]);
-    $pemInitiation = $pem->createPayment(PaymentRequest::make(Money::npr(1000), 'order-pem'));
+    $pemInitiation = $pem->createPayment(PaymentRequest::make(Money::npr(1000)));
 
     expect($pemInitiation->type)->toBe(InitiationType::FormPost)
         ->and(connectipsTestVerifySignature(connectipsTestInitiationMessage($pemInitiation->fields), $pemInitiation->fields['TOKEN']))->toBeTrue();
@@ -285,7 +283,7 @@ it('maps ConnectIPS signing failures during initiation to InitiationFailedExcept
     $driver = connectipsTestDriver(['certificate_password' => 'wrong-password']);
 
     try {
-        $driver->createPayment(PaymentRequest::make(Money::npr(1000), 'order-fail-sign'));
+        $driver->createPayment(PaymentRequest::make(Money::npr(1000)));
         $this->fail('Expected InitiationFailedException was not thrown.');
     } catch (InitiationFailedException $exception) {
         expect($exception->gateway)->toBe('connectips')
@@ -307,7 +305,7 @@ it('verifies ConnectIPS callbacks via validatetxn with basic auth and a signed t
     expect($result->status)->toBe(PaymentStatus::Paid)
         ->and($result->isPaid())->toBeTrue()
         ->and($result->amount)->toEqual(Money::npr(150050))
-        ->and($result->reference)->toBe('order-cips')
+        ->and($result->referenceId)->toBe('order-cips')
         ->and($result->transactionId)->toBeNull()
         ->and($result->gatewayStatus)->toBe('SUCCESS')
         ->and($result->failureReason)->toBeNull()
@@ -341,8 +339,6 @@ it('requires TXNID and amount for ConnectIPS verification and amount for lookup'
         ->and(fn () => $driver->verify(Request::create('/callback/connectips', 'GET', ['TXNID' => '']), Money::npr(1000)))
         ->toThrow(InvalidCallbackException::class)
         ->and(fn () => $driver->verify(Request::create('/callback/connectips', 'GET', ['TXNID' => 'order-cips']), null))
-        ->toThrow(InvalidPaymentRequestException::class, 'ConnectIPS verification requires the payment amount.')
-        ->and(fn () => $driver->lookup('order-cips'))
         ->toThrow(InvalidPaymentRequestException::class, 'ConnectIPS verification requires the payment amount.');
 
     Http::assertNothingSent();
@@ -355,7 +351,7 @@ it('looks up ConnectIPS status via validatetxn', function (): void {
     $result = $driver->lookup('order-lookup', Money::npr(12345));
 
     expect($result->status)->toBe(PaymentStatus::Paid)
-        ->and($result->reference)->toBe('order-lookup')
+        ->and($result->referenceId)->toBe('order-lookup')
         ->and($result->amount)->toEqual(Money::npr(150050));
 
     $expectedMessage = (new ConnectipsSigner)->validationMessage('550', 'MER-550-APP-1', 'order-lookup', '12345');
@@ -381,7 +377,7 @@ it('maps ConnectIPS validatetxn responses to unified statuses', function (array 
 
     expect($result->status)->toBe($expected)
         ->and($result->failureReason)->toBe($failureReason)
-        ->and($result->reference)->toBe('order-cips')
+        ->and($result->referenceId)->toBe('order-cips')
         ->and($result->transactionId)->toBeNull()
         ->and($result->amount)->toEqual($expectedAmount);
 })->with([

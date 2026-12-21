@@ -53,7 +53,7 @@ it('initiates a Khalti payment with the exact payload, header, and redirect', fu
     ]);
 
     $initiation = $driver->createPayment(
-        PaymentRequest::make(Money::npr(150050), 'order-kh')
+        PaymentRequest::make(Money::npr(150050))
             ->description('Order #1')
             ->customer('Ram Bahadur', 'ram@example.com', '9800000000')
             ->successUrl('https://shop.test/success')
@@ -65,8 +65,7 @@ it('initiates a Khalti payment with the exact payload, header, and redirect', fu
 
     expect($initiation->type)->toBe(InitiationType::Redirect)
         ->and($initiation->url)->toBe('https://test-pay.khalti.com/?pidx=PIDX123')
-        ->and($initiation->reference)->toBe('order-kh')
-        ->and($initiation->gatewayReference)->toBe('PIDX123');
+        ->and($initiation->referenceId)->toBe('PIDX123');
 
     Http::assertSent(function (ClientRequest $request): bool {
         $data = $request->data();
@@ -77,7 +76,7 @@ it('initiates a Khalti payment with the exact payload, header, and redirect', fu
             && ($data['return_url'] ?? null) === 'https://shop.test/success'
             && ($data['website_url'] ?? null) === 'https://shop.test'
             && ($data['amount'] ?? null) === 150050
-            && ($data['purchase_order_id'] ?? null) === 'order-kh'
+            && ($data['purchase_order_id'] ?? null) === 'XXXXXXXXXXXXXXXX'
             && ($data['purchase_order_name'] ?? null) === 'Order #1'
             && ($data['customer_info'] ?? null) === ['name' => 'Ram Bahadur', 'email' => 'ram@example.com', 'phone' => '9800000000']
             && ($data['amount_breakdown'] ?? null) === [['label' => 'Item', 'amount' => 150050]]
@@ -93,7 +92,7 @@ it('falls back to failureUrl for return_url and reference for the order name', f
     Http::fake([KHALTI_INITIATE_URL => Http::response(khaltiTestInitiationResponse())]);
 
     $driver->createPayment(
-        PaymentRequest::make(Money::npr(1000), 'order-fallback')
+        PaymentRequest::make(Money::npr(1000))
             ->failureUrl('https://shop.test/failure')
     );
 
@@ -101,7 +100,7 @@ it('falls back to failureUrl for return_url and reference for the order name', f
         $data = $request->data();
 
         return ($data['return_url'] ?? null) === 'https://shop.test/failure'
-            && ($data['purchase_order_name'] ?? null) === 'order-fallback'
+            && ($data['purchase_order_name'] ?? null) === 'XXXXXXXXXXXXXXXX'
             && ! isset($data['customer_info'])
             && ! isset($data['amount_breakdown'])
             && ! isset($data['product_details']);
@@ -112,12 +111,12 @@ it('uses Khalti live and overridden base URLs', function (): void {
     Http::fake(['*' => Http::response(khaltiTestInitiationResponse())]);
 
     $live = khaltiTestDriver(['environment' => 'live']);
-    $live->createPayment(PaymentRequest::make(Money::npr(2000), 'order-live')->returnUrl('https://shop.test/r'));
+    $live->createPayment(PaymentRequest::make(Money::npr(2000))->returnUrl('https://shop.test/r'));
 
     Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://khalti.com/api/v2/epayment/initiate/');
 
     $custom = khaltiTestDriver(['base_url' => 'https://proxy.test:8443/custom/api/v2/']);
-    $custom->createPayment(PaymentRequest::make(Money::npr(2000), 'order-custom')->returnUrl('https://shop.test/r'));
+    $custom->createPayment(PaymentRequest::make(Money::npr(2000))->returnUrl('https://shop.test/r'));
 
     Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://proxy.test:8443/custom/api/v2/epayment/initiate/');
 });
@@ -127,7 +126,7 @@ it('maps Khalti initiation failures safely to InitiationFailedException', functi
     $fake();
 
     try {
-        $driver->createPayment(PaymentRequest::make(Money::npr(2000), 'order-fail')->returnUrl('https://shop.test/r'));
+        $driver->createPayment(PaymentRequest::make(Money::npr(2000))->returnUrl('https://shop.test/r'));
         $this->fail('Expected InitiationFailedException was not thrown.');
     } catch (InitiationFailedException $exception) {
         expect($exception->gateway)->toBe('khalti')
@@ -178,7 +177,7 @@ it('never includes the Khalti secret key in initiation failure messages', functi
     ]);
 
     try {
-        $driver->createPayment(PaymentRequest::make(Money::npr(2000), 'order-secret')->returnUrl('https://shop.test/r'));
+        $driver->createPayment(PaymentRequest::make(Money::npr(2000))->returnUrl('https://shop.test/r'));
         $this->fail('Expected InitiationFailedException was not thrown.');
     } catch (InitiationFailedException $exception) {
         expect($exception->getMessage())
@@ -192,24 +191,24 @@ it('enforces the Khalti minimum amount and validates options before calling the 
     Http::fake([KHALTI_INITIATE_URL => Http::response(khaltiTestInitiationResponse())]);
 
     expect(fn () => $driver->createPayment(
-        PaymentRequest::make(Money::npr(999), 'order-low')->returnUrl('https://shop.test/r')
+        PaymentRequest::make(Money::npr(999))->returnUrl('https://shop.test/r')
     ))->toThrow(InvalidPaymentRequestException::class);
 
     $custom = khaltiTestDriver(['min_amount_minor_units' => 5000]);
 
     expect(fn () => $custom->createPayment(
-        PaymentRequest::make(Money::npr(4999), 'order-custom-low')->returnUrl('https://shop.test/r')
+        PaymentRequest::make(Money::npr(4999))->returnUrl('https://shop.test/r')
     ))->toThrow(InvalidPaymentRequestException::class);
 
     $invalidRequests = [
-        fn () => PaymentRequest::make(Money::npr(2000), 'order-a')->option('amount_breakdown', 'nope'),
-        fn () => PaymentRequest::make(Money::npr(2000), 'order-b')->option('product_details', 'nope'),
-        fn () => PaymentRequest::make(Money::npr(2000), 'order-c')->option('merchant_fields', 'nope'),
-        fn () => PaymentRequest::make(Money::npr(2000), 'order-d')->option('merchant_fields', ['bad_key' => 'x']),
-        fn () => PaymentRequest::make(Money::npr(2000), 'order-e')->option('merchant_fields', ['merchant_x' => ['nested']]),
-        fn () => PaymentRequest::make(Money::npr(2000), 'order-f'),
-        fn () => PaymentRequest::make(Money::npr(0), 'order-g')->returnUrl('https://shop.test/r'),
-        fn () => PaymentRequest::make(Money::npr(2000), 'order-h')->returnUrl('not-a-url'),
+        fn () => PaymentRequest::make(Money::npr(2000))->option('amount_breakdown', 'nope'),
+        fn () => PaymentRequest::make(Money::npr(2000))->option('product_details', 'nope'),
+        fn () => PaymentRequest::make(Money::npr(2000))->option('merchant_fields', 'nope'),
+        fn () => PaymentRequest::make(Money::npr(2000))->option('merchant_fields', ['bad_key' => 'x']),
+        fn () => PaymentRequest::make(Money::npr(2000))->option('merchant_fields', ['merchant_x' => ['nested']]),
+        fn () => PaymentRequest::make(Money::npr(2000)),
+        fn () => PaymentRequest::make(Money::npr(0))->returnUrl('https://shop.test/r'),
+        fn () => PaymentRequest::make(Money::npr(2000))->returnUrl('not-a-url'),
     ];
 
     foreach ($invalidRequests as $makeRequest) {
@@ -220,10 +219,10 @@ it('enforces the Khalti minimum amount and validates options before calling the 
     Http::assertNothingSent();
 
     $initiation = $driver->createPayment(
-        PaymentRequest::make(Money::npr(1000), 'order-min')->returnUrl('https://shop.test/r')
+        PaymentRequest::make(Money::npr(1000))->returnUrl('https://shop.test/r')
     );
 
-    expect($initiation->gatewayReference)->toBe('PIDX123');
+    expect($initiation->referenceId)->toBe('PIDX123');
 });
 
 it('verifies a Khalti callback through the lookup API', function (): void {
@@ -253,7 +252,7 @@ it('verifies a Khalti callback through the lookup API', function (): void {
     expect($result->status)->toBe(PaymentStatus::Paid)
         ->and($result->isPaid())->toBeTrue()
         ->and($result->amount)->toEqual(Money::npr(150050))
-        ->and($result->reference)->toBe('order-kh')
+        ->and($result->referenceId)->toBe('PIDX123')
         ->and($result->transactionId)->toBe('TXN999')
         ->and($result->gatewayStatus)->toBe('Completed')
         ->and($result->failureReason)->toBeNull()
@@ -287,7 +286,7 @@ it('looks up Khalti status and maps provider statuses', function (array $body, i
 
     Http::fake(['*' => Http::response($body, $httpStatus)]);
 
-    $result = $driver->lookup('PIDX123');
+    $result = $driver->lookup('PIDX123', Money::npr(150050));
 
     expect($result->status)->toBe($expected)
         ->and($result->failureReason)->toBe($failureReason)
@@ -324,11 +323,11 @@ it('parses Khalti lookup amount and transaction id fields', function (): void {
         ]),
     ]);
 
-    $result = $driver->lookup('PIDX123');
+    $result = $driver->lookup('PIDX123', Money::npr(150050));
 
     expect($result->amount)->toEqual(Money::npr(150050))
         ->and($result->transactionId)->toBe('TXN-ABC')
-        ->and($result->reference)->toBeNull()
+        ->and($result->referenceId)->toBe('PIDX123')
         ->and($result->gatewayStatus)->toBe('Completed')
         ->and($result->raw)->toHaveKey('pidx');
 
@@ -345,14 +344,14 @@ it('returns null Khalti lookup amount and transaction id for invalid fields', fu
         ]),
     ]);
 
-    $invalid = $driver->lookup('PIDX123');
+    $invalid = $driver->lookup('PIDX123', Money::npr(150050));
 
     expect($invalid->status)->toBe(PaymentStatus::Paid)
         ->and($invalid->amount)->toBeNull()
         ->and($invalid->transactionId)->toBeNull();
 });
 
-it('maps Khalti 404 lookups with a callback reference', function (): void {
+it('maps Khalti 404 lookups with the callback pidx as reference id', function (): void {
     $driver = khaltiTestDriver();
 
     Http::fake([KHALTI_LOOKUP_URL => Http::response(['detail' => 'Not found.'], 404)]);
@@ -363,7 +362,7 @@ it('maps Khalti 404 lookups with a callback reference', function (): void {
     ]));
 
     expect($result->status)->toBe(PaymentStatus::Failed)
-        ->and($result->reference)->toBe('order-404')
+        ->and($result->referenceId)->toBe('PIDX404')
         ->and($result->transactionId)->toBeNull()
         ->and($result->gatewayStatus)->toBe('not_found')
         ->and($result->failureReason)->toBe('not_found')
@@ -374,7 +373,7 @@ it('raises VerificationTransportException when the Khalti lookup API fails', fun
     $driver = khaltiTestDriver();
     $fake();
 
-    expect(fn () => $driver->lookup('PIDX123'))->toThrow(VerificationTransportException::class);
+    expect(fn () => $driver->lookup('PIDX123', Money::npr(150050)))->toThrow(VerificationTransportException::class);
 })->with([
     'server error' => [fn () => Http::fake(['*' => Http::response([], 500)])],
     'unauthorized' => [fn () => Http::fake(['*' => Http::response(['detail' => 'Invalid token.'], 401)])],

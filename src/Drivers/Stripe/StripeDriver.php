@@ -42,7 +42,7 @@ final class StripeDriver extends AbstractDriver implements SupportsRefunds
     {
         $this->assertCurrency($request->amount);
         $this->assertAmountWithinBounds($request->amount);
-        $this->ensureMaxLength($request->reference, 200, 'reference');
+        $merchantReference = $this->generateReferenceId();
 
         $successUrl = $request->successUrl ?? $request->failureUrl;
         $cancelUrl = $request->failureUrl ?? $request->successUrl;
@@ -55,7 +55,7 @@ final class StripeDriver extends AbstractDriver implements SupportsRefunds
             $cancelUrl = $successUrl;
         }
 
-        $productName = $request->description ?? $request->reference;
+        $productName = $request->description ?? $merchantReference;
         $this->ensureMaxLength($productName, 250, 'description');
 
         $payload = [
@@ -74,8 +74,8 @@ final class StripeDriver extends AbstractDriver implements SupportsRefunds
                     'quantity' => 1,
                 ],
             ],
-            'client_reference_id' => $request->reference,
-            'metadata' => $this->metadata($request),
+            'client_reference_id' => $merchantReference,
+            'metadata' => $this->metadata($request, $merchantReference),
         ];
 
         $email = $request->customer?->email;
@@ -116,7 +116,7 @@ final class StripeDriver extends AbstractDriver implements SupportsRefunds
             );
         }
 
-        return Initiation::redirect($data['url'], $request->reference, $data['id']);
+        return Initiation::redirect($data['url'], $data['id']);
     }
 
     public function verify(Request $request, ?Money $amount = null): PaymentResult
@@ -138,13 +138,13 @@ final class StripeDriver extends AbstractDriver implements SupportsRefunds
         return $this->retrieveSession(trim($sessionId));
     }
 
-    public function lookup(string $id, ?Money $amount = null): PaymentResult
+    public function lookup(string $referenceId, Money $amount): PaymentResult
     {
-        if (trim($id) === '') {
-            throw InvalidPaymentRequestException::forField('id', 'Stripe lookup requires a Checkout Session id.');
+        if (trim($referenceId) === '') {
+            throw InvalidPaymentRequestException::forField('referenceId', 'Stripe lookup requires a Checkout Session id.');
         }
 
-        return $this->retrieveSession(trim($id));
+        return $this->retrieveSession(trim($referenceId));
     }
 
     public function refund(string $transactionId, RefundRequest $request): RefundResult
@@ -235,6 +235,7 @@ final class StripeDriver extends AbstractDriver implements SupportsRefunds
         if ($response->status() === 404) {
             return new PaymentResult(
                 status: PaymentStatus::Failed,
+                referenceId: $sessionId,
                 gatewayStatus: 'not_found',
                 raw: is_array($data) ? $data : [],
                 failureReason: 'not_found',
@@ -248,13 +249,13 @@ final class StripeDriver extends AbstractDriver implements SupportsRefunds
             );
         }
 
-        return $this->resultFromSession($data);
+        return $this->resultFromSession($data, $sessionId);
     }
 
     /**
      * @param  array<string, mixed>  $data
      */
-    private function resultFromSession(array $data): PaymentResult
+    private function resultFromSession(array $data, string $sessionId): PaymentResult
     {
         $paymentStatusRaw = $data['payment_status'] ?? null;
         $sessionStatusRaw = $data['status'] ?? null;
@@ -276,12 +277,6 @@ final class StripeDriver extends AbstractDriver implements SupportsRefunds
             default => null,
         };
 
-        $reference = $this->stringOrNull($data['client_reference_id'] ?? null);
-
-        if ($reference === null && is_array($data['metadata'] ?? null)) {
-            $reference = $this->stringOrNull($data['metadata']['reference'] ?? null);
-        }
-
         $gatewayStatus = is_string($paymentStatusRaw) && trim($paymentStatusRaw) !== ''
             ? $paymentStatusRaw
             : (is_string($sessionStatusRaw) && trim($sessionStatusRaw) !== '' ? $sessionStatusRaw : null);
@@ -289,7 +284,7 @@ final class StripeDriver extends AbstractDriver implements SupportsRefunds
         return new PaymentResult(
             status: $status,
             amount: $this->moneyFromStripe($data['amount_total'] ?? null, $data['currency'] ?? null),
-            reference: $reference,
+            referenceId: $this->stringOrNull($data['id'] ?? null) ?? $sessionId,
             transactionId: $this->paymentIntentId($data['payment_intent'] ?? null),
             gatewayStatus: $gatewayStatus,
             raw: $data,
@@ -300,9 +295,9 @@ final class StripeDriver extends AbstractDriver implements SupportsRefunds
     /**
      * @return array<string, string>
      */
-    private function metadata(PaymentRequest $request): array
+    private function metadata(PaymentRequest $request, string $merchantReference): array
     {
-        $metadata = ['reference' => $request->reference];
+        $metadata = ['reference_id' => $merchantReference];
         $option = $request->options['metadata'] ?? null;
 
         if ($option === null) {

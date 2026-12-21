@@ -14,7 +14,6 @@ final readonly class PaymentRequest
      */
     private function __construct(
         public Money $amount,
-        public string $reference,
         public ?string $description = null,
         public ?Customer $customer = null,
         public ?string $successUrl = null,
@@ -25,17 +24,13 @@ final readonly class PaymentRequest
             throw InvalidPaymentRequestException::forField('amount', 'Amount must be greater than zero.');
         }
 
-        if (trim($reference) === '') {
-            throw InvalidPaymentRequestException::forField('reference', 'Reference must not be empty.');
-        }
-
         $this->assertValidUrl('successUrl', $successUrl);
         $this->assertValidUrl('failureUrl', $failureUrl);
     }
 
-    public static function make(Money $amount, string $reference): self
+    public static function make(Money $amount): self
     {
-        return new self($amount, $reference);
+        return new self($amount);
     }
 
     public function description(string $description): self
@@ -109,7 +104,6 @@ final readonly class PaymentRequest
     ): self {
         return new self(
             amount: $this->amount,
-            reference: $this->reference,
             description: $description ?? $this->description,
             customer: $customer ?? $this->customer,
             successUrl: $successUrl ?? $this->successUrl,
