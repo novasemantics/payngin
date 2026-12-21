@@ -1,6 +1,6 @@
 {
     "name": "novasemantics/payngin",
-    "description": "Stateless, Laravel payment gateway SDK with one clean API for eSewa, Khalti, Fonepay and ConnectIPS.",
+    "description": "Stateless, Laravel payment gateway SDK with one clean API for eSewa, Khalti, Fonepay, ConnectIPS and Stripe.",
     "type": "library",
     "license": "MIT",
     "keywords": [
@@ -11,7 +11,8 @@
         "khalti",
         "fonepay",
         "connectips",
-        "nepal"
+        "nepal",
+        "stripe"
     ],
     "require": {
         "php": "^8.3",

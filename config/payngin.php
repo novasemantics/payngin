@@ -41,7 +41,7 @@ return [
             'secret_key' => env('KHALTI_SECRET_KEY'),
             'website_url' => env('PAYNGIN_WEBSITE_URL', env('APP_URL')),
             'base_url' => env('KHALTI_BASE_URL'),
-            'min_amount_paisa' => 1000,
+            'min_amount_minor_units' => 1000,
         ],
 
         'fonepay' => [
@@ -69,6 +69,12 @@ return [
             'certificate_path' => env('CONNECTIPS_PFX_PATH'),
             'certificate_password' => env('CONNECTIPS_PFX_PASSWORD'),
             'private_key_path' => env('CONNECTIPS_PRIVATE_KEY_PATH'),
+        ],
+
+        'stripe' => [
+            // Stripe test/live mode is selected by the secret key prefix (sk_test_ / sk_live_).
+            'secret_key' => env('STRIPE_SECRET_KEY', env('STRIPE_SECRET')),
+            'base_url' => env('STRIPE_BASE_URL'),
         ],
 
     ],

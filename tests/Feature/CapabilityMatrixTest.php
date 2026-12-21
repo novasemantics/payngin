@@ -9,6 +9,7 @@ use Novasemantics\Payngin\Drivers\Connectips\ConnectipsDriver;
 use Novasemantics\Payngin\Drivers\Esewa\EsewaDriver;
 use Novasemantics\Payngin\Drivers\Fonepay\FonepayDriver;
 use Novasemantics\Payngin\Drivers\Khalti\KhaltiDriver;
+use Novasemantics\Payngin\Drivers\Stripe\StripeDriver;
 use Novasemantics\Payngin\Support\Capability;
 use Novasemantics\Payngin\Support\DriverConfig;
 
@@ -40,6 +41,9 @@ function capabilityMatrixDriver(string $gateway): AbstractDriver
             'password' => 'api-password',
             'certificate_path' => $connectipsFixture,
             'certificate_password' => 'test-password',
+        ])),
+        'stripe' => new StripeDriver(new DriverConfig('stripe', [
+            'secret_key' => 'sk_test_capabilities',
         ])),
         default => throw new InvalidArgumentException("Unknown gateway [{$gateway}]."),
     };
@@ -78,6 +82,11 @@ it('enforces the documented capability matrix per driver', function (string $gat
         ['refunds' => false, 'partial_refunds' => false, 'status_lookup' => true],
         false,
     ],
+    'stripe' => [
+        'stripe',
+        ['refunds' => true, 'partial_refunds' => true, 'status_lookup' => true],
+        true,
+    ],
 ]);
 
 it('removes legacy qr and webhook capability contracts', function (): void {
@@ -90,8 +99,10 @@ it('rejects unsupported capabilities through the gateway contract', function ():
     $khalti = capabilityMatrixDriver('khalti');
     $fonepay = capabilityMatrixDriver('fonepay');
     $connectips = capabilityMatrixDriver('connectips');
+    $stripe = capabilityMatrixDriver('stripe');
 
     expect($khalti)->toBeInstanceOf(SupportsRefunds::class)
+        ->and($stripe)->toBeInstanceOf(SupportsRefunds::class)
         ->and($esewa)->not->toBeInstanceOf(SupportsRefunds::class)
         ->and($fonepay)->not->toBeInstanceOf(SupportsRefunds::class)
         ->and($connectips)->not->toBeInstanceOf(SupportsRefunds::class)

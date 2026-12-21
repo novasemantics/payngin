@@ -14,6 +14,7 @@ use Novasemantics\Payngin\Data\Capabilities;
  * @method static Gateway khalti()
  * @method static Gateway fonepay()
  * @method static Gateway connectips()
+ * @method static Gateway stripe()
  * @method static array<string, Capabilities> available()
  * @method static Capabilities capabilities(string $name)
  * @method static \Novasemantics\Payngin\Payngin extend(string $name, callable $creator)

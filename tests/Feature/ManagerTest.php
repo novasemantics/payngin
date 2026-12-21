@@ -9,6 +9,7 @@ use Novasemantics\Payngin\Drivers\Connectips\ConnectipsDriver;
 use Novasemantics\Payngin\Drivers\Esewa\EsewaDriver;
 use Novasemantics\Payngin\Drivers\Fonepay\FonepayDriver;
 use Novasemantics\Payngin\Drivers\Khalti\KhaltiDriver;
+use Novasemantics\Payngin\Drivers\Stripe\StripeDriver;
 use Novasemantics\Payngin\Exceptions\DriverNotConfiguredException;
 use Novasemantics\Payngin\Exceptions\DriverNotFoundException;
 use Novasemantics\Payngin\Facades\Payngin as PaynginFacade;
@@ -34,6 +35,8 @@ function configureAllPaynginDrivers(): void
     config()->set('payngin.drivers.connectips.password', 'api-password');
     config()->set('payngin.drivers.connectips.certificate_path', dirname(__DIR__).'/Fixtures/connectips/test-creditor.pfx');
     config()->set('payngin.drivers.connectips.certificate_password', 'test-password');
+
+    config()->set('payngin.drivers.stripe.secret_key', 'stripe-test-secret');
 }
 
 function paynginManager(): Payngin
@@ -46,7 +49,7 @@ it('merges the simplified package configuration', function (): void {
         ->and(config('payngin.default'))->toBeNull()
         ->and(config('payngin.http.timeout'))->toBeInt()
         ->and(config('payngin.http.connect_timeout'))->toBeInt()
-        ->and(array_keys(config('payngin.drivers')))->toBe(['esewa', 'khalti', 'fonepay', 'connectips']);
+        ->and(array_keys(config('payngin.drivers')))->toBe(['esewa', 'khalti', 'fonepay', 'connectips', 'stripe']);
 
     foreach (['default', 'currency', 'routes', 'database', 'reconcile', 'log', 'redirects', 'qr'] as $key) {
         expect(config("payngin.{$key}"))->toBeNull();
@@ -112,6 +115,7 @@ it('resolves built-in drivers through explicit and fluent accessors to the same 
         'khalti' => KhaltiDriver::class,
         'fonepay' => FonepayDriver::class,
         'connectips' => ConnectipsDriver::class,
+        'stripe' => StripeDriver::class,
     ];
 
     foreach ($drivers as $name => $class) {
@@ -196,7 +200,7 @@ it('lists only configured drivers with their capabilities', function (): void {
 
     $available = $manager->available();
 
-    expect(array_keys($available))->toEqualCanonicalizing(['esewa', 'khalti', 'custom'])
+    expect(array_keys($available))->toEqualCanonicalizing(['esewa', 'khalti', 'stripe', 'custom'])
         ->and($available['esewa'])->toBeInstanceOf(Capabilities::class)
         ->and($available['esewa']->toArray())->toBe([
             'refunds' => false,
@@ -204,6 +208,11 @@ it('lists only configured drivers with their capabilities', function (): void {
             'status_lookup' => true,
         ])
         ->and($available['khalti']->toArray())->toBe([
+            'refunds' => true,
+            'partial_refunds' => true,
+            'status_lookup' => true,
+        ])
+        ->and($available['stripe']->toArray())->toBe([
             'refunds' => true,
             'partial_refunds' => true,
             'status_lookup' => true,

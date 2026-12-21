@@ -216,7 +216,7 @@ final class KhaltiDriver extends AbstractDriver implements SupportsRefunds
 
     protected function minAmount(): Money
     {
-        return Money::npr(max(0, $this->config->int('min_amount_paisa', 1000)));
+        return Money::npr(max(0, $this->config->int('min_amount_minor_units', 1000)));
     }
 
     private function baseUrl(): string

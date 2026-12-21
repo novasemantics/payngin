@@ -290,7 +290,7 @@ final class ConnectipsDriver extends AbstractDriver
             default => PaymentStatus::Ambiguous,
         };
 
-        $txnAmt = $this->parsePaisa($data['txnAmt'] ?? null);
+        $txnAmt = $this->parseMinorUnits($data['txnAmt'] ?? null);
         $amount = $txnAmt !== null ? Money::npr($txnAmt) : null;
 
         $failureReason = match ($status) {
@@ -310,7 +310,7 @@ final class ConnectipsDriver extends AbstractDriver
         );
     }
 
-    private function parsePaisa(mixed $value): ?int
+    private function parseMinorUnits(mixed $value): ?int
     {
         if (is_int($value)) {
             return $value >= 0 ? $value : null;

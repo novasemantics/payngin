@@ -26,6 +26,7 @@ final class Payngin
         'khalti' => ['Khalti', 'KhaltiDriver'],
         'fonepay' => ['Fonepay', 'FonepayDriver'],
         'connectips' => ['Connectips', 'ConnectipsDriver'],
+        'stripe' => ['Stripe', 'StripeDriver'],
     ];
 
     /**

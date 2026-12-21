@@ -137,7 +137,7 @@ it('maps Khalti initiation failures safely to InitiationFailedException', functi
 })->with([
     'validation error' => [
         fn () => Http::fake(['*' => Http::response([
-            'amount' => ['Amount should be greater than Rs. 10, that is 1000 paisa.'],
+            'amount' => ['Amount should be greater than Rs. 10, that is 1000 minor units.'],
             'error_key' => 'validation_error',
         ], 400)]),
         'greater than Rs. 10',
@@ -195,7 +195,7 @@ it('enforces the Khalti minimum amount and validates options before calling the 
         PaymentRequest::make(Money::npr(999), 'order-low')->returnUrl('https://shop.test/r')
     ))->toThrow(InvalidPaymentRequestException::class);
 
-    $custom = khaltiTestDriver(['min_amount_paisa' => 5000]);
+    $custom = khaltiTestDriver(['min_amount_minor_units' => 5000]);
 
     expect(fn () => $custom->createPayment(
         PaymentRequest::make(Money::npr(4999), 'order-custom-low')->returnUrl('https://shop.test/r')
