@@ -5,11 +5,11 @@ All notable changes to `novasemantics/payngin` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.0] - 2026-12-21
 
-Planned release: `1.0.0-rc.1`. The package was reworked into a stateless, Stripe-like
-SDK. The previous stateful surface (persistence, routes, events, commands, webhooks, QR)
-is not part of this release and there is no upgrade path from it; install fresh.
+Initial public release. The package is a stateless, Stripe-like Laravel payment SDK. The
+previous internal stateful surface (persistence, routes, events, commands, webhooks, QR)
+is not part of this release; install fresh.
 
 ### Added
 
