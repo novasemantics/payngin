@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="art/logo-on-dark.svg">
+    <img src="art/logo-on-light.svg" alt="Payngin" width="264">
+  </picture>
+</p>
+
 # Payngin
 
 A Laravel payment gateway SDK for eSewa ePay v2, Khalti KPG-2, Fonepay Web and ConnectIPS.
