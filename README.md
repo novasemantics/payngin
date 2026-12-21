@@ -5,24 +5,42 @@
   </picture>
 </p>
 
+<p align="center">
+  <a href="https://packagist.org/packages/novasemantics/payngin"><img src="https://img.shields.io/packagist/v/novasemantics/payngin?style=for-the-badge&amp;label=packagist&amp;color=4F46E5&amp;logo=packagist&amp;logoColor=white" alt="Packagist version"></a>
+  <a href="https://packagist.org/packages/novasemantics/payngin"><img src="https://img.shields.io/packagist/dt/novasemantics/payngin?style=for-the-badge&amp;label=downloads&amp;color=4F46E5&amp;logo=packagist&amp;logoColor=white" alt="Packagist downloads"></a>
+  <a href="https://github.com/novasemantics/payngin/actions/workflows/tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/novasemantics/payngin/tests.yml?branch=main&amp;style=for-the-badge&amp;label=tests&amp;logo=github&amp;logoColor=white" alt="Tests passing"></a>
+  <a href="https://www.php.net/"><img src="https://img.shields.io/badge/php-8.3%2B-777BB4?style=for-the-badge&amp;logo=php&amp;logoColor=white" alt="PHP 8.3+"></a>
+  <a href="https://laravel.com/"><img src="https://img.shields.io/badge/laravel-12%20%7C%2013-FF2D20?style=for-the-badge&amp;logo=laravel&amp;logoColor=white" alt="Laravel 12 or 13"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/novasemantics/payngin?style=for-the-badge&amp;color=4F46E5&amp;label=license" alt="MIT license"></a>
+</p>
+
 # Payngin
 
 A Laravel payment gateway SDK for eSewa ePay v2, Khalti KPG-2, Fonepay Web and ConnectIPS.
 
 Payngin handles provider request signing, callback verification, status lookup and Khalti refunds. It does not store payment records or manage your application state, routes or order statuses; those remain in your application.
 
-- PHP 8.3+
-- Laravel 12 or 13
-- All amounts are integer paisa, represented by `Money` (NPR only)
+Published on Packagist: [novasemantics/payngin](https://packagist.org/packages/novasemantics/payngin).
 
 ## Installation
 
 ```bash
 composer require novasemantics/payngin
+```
+
+Optionally publish the package config:
+
+```bash
 php artisan vendor:publish --tag=payngin-config
 ```
 
 The service provider and `Payngin` facade are discovered automatically.
+
+## Requirements
+
+- PHP 8.3+
+- Laravel 12 or 13
+- All amounts are integer paisa, represented by `Money` (NPR only)
 
 ## Configuration
 
