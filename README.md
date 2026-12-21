@@ -26,9 +26,44 @@ Credentials are read from `config/payngin.php`, which reads the following enviro
 | eSewa ePay v2 | `esewa` | `ESEWA_PRODUCT_CODE`, `ESEWA_SECRET_KEY` | `ESEWA_ENVIRONMENT` (`sandbox` default), `ESEWA_FORM_URL`, `ESEWA_STATUS_URL` |
 | Khalti KPG-2 | `khalti` | `KHALTI_SECRET_KEY`, `PAYNGIN_WEBSITE_URL` (or `APP_URL`) | `KHALTI_ENVIRONMENT` (`sandbox` default), `KHALTI_BASE_URL`; config `min_amount_paisa` (default `1000`) |
 | Fonepay Web | `fonepay` | `FONEPAY_MERCHANT_CODE`, `FONEPAY_SECRET_KEY` | `FONEPAY_ENVIRONMENT` (`sandbox` default), `FONEPAY_USERNAME`, `FONEPAY_PASSWORD`, `FONEPAY_VERIFICATION_MODE` (`auto` default), `FONEPAY_CLIENT_API_BASE_URL`, `FONEPAY_MERCHANT_API_BASE_URL` |
-| ConnectIPS | `connectips` | `CONNECTIPS_MERCHANT_ID`, `CONNECTIPS_APP_ID`, `CONNECTIPS_APP_NAME`, `CONNECTIPS_PASSWORD`, and either `CONNECTIPS_PFX_PATH` + `CONNECTIPS_PFX_PASSWORD` or `CONNECTIPS_PRIVATE_KEY_PATH` | `CONNECTIPS_ENVIRONMENT` (`sandbox` default), `CONNECTIPS_BASE_URL` (UAT default `https://uat.connectips.com`; set `https://login.connectips.com` for live) |
+| ConnectIPS | `connectips` | `CONNECTIPS_MERCHANT_ID`, `CONNECTIPS_APP_ID`, `CONNECTIPS_APP_NAME`, `CONNECTIPS_PASSWORD`, and either `CONNECTIPS_PFX_PATH` + `CONNECTIPS_PFX_PASSWORD` or `CONNECTIPS_PRIVATE_KEY_PATH` | `CONNECTIPS_ENVIRONMENT` (`sandbox` default), `CONNECTIPS_BASE_URL` (sandbox default `https://uat.connectips.com`; required for `live`, use `https://login.connectips.com`) |
 
-Shared HTTP client timeouts:
+Environment values:
+
+| Configuration key | Accepted values | Default | Effect |
+|---|---|---|---|
+| `ESEWA_ENVIRONMENT` | `sandbox`, `live` | `sandbox` | Selects eSewa endpoints: `sandbox` → form `https://rc-epay.esewa.com.np/api/epay/main/v2/form`, status `https://rc.esewa.com.np/api/epay/transaction/status/`; `live` → form `https://epay.esewa.com.np/api/epay/main/v2/form`, status `https://epay.esewa.com.np/api/epay/transaction/status/` |
+| `KHALTI_ENVIRONMENT` | `sandbox`, `live` | `sandbox` | Selects Khalti API and refund host: `sandbox` → API `https://dev.khalti.com/api/v2`, payment page `https://test-pay.khalti.com/?pidx=...`, refund `https://dev.khalti.com/api/merchant-transaction/{id}/refund/`; `live` → API `https://khalti.com/api/v2`, payment page `https://pay.khalti.com/?pidx=...`, refund `https://khalti.com/api/merchant-transaction/{id}/refund/` |
+| `FONEPAY_ENVIRONMENT` | `sandbox`, `live` | `sandbox` | Selects Fonepay hosts: `sandbox` → client API `https://dev-clientapi.fonepay.com`, merchant API `https://dev-merchantapi.fonepay.com`; `live` → client API `https://clientapi.fonepay.com`, merchant API `https://merchantapi.fonepay.com` |
+| `FONEPAY_VERIFICATION_MODE` | `auto`, `txn_verification`, `legacy` | `auto` | `auto` uses txnVerification when `FONEPAY_USERNAME` and `FONEPAY_PASSWORD` are both set, otherwise legacy; `txn_verification` always uses the JSON txnVerification API and requires those credentials; `legacy` always uses the XML verification API and cannot use `lookup()` |
+| `CONNECTIPS_ENVIRONMENT` | `sandbox`, `live` | `sandbox` | Validates the environment; `live` requires an explicit `CONNECTIPS_BASE_URL` |
+| `CONNECTIPS_BASE_URL` | URL | sandbox: `https://uat.connectips.com` | Base host for ConnectIPS login and validation. Set `https://login.connectips.com` for live |
+
+An unsupported environment or verification mode value causes the driver to throw `DriverNotConfiguredException` with the config key path.
+
+**Endpoint overrides:** `ESEWA_FORM_URL` and `ESEWA_STATUS_URL` replace the eSewa form/status URLs regardless of environment. `KHALTI_BASE_URL` replaces the Khalti API base (the refund root is derived from its scheme/host/port; an optional `refund_base_url` config key overrides the refund root directly). `FONEPAY_CLIENT_API_BASE_URL` and `FONEPAY_MERCHANT_API_BASE_URL` replace the Fonepay client/merchant API hosts. `CONNECTIPS_BASE_URL` replaces the ConnectIPS base URL.
+
+Environment examples:
+
+```dotenv
+# Sandbox (defaults)
+ESEWA_ENVIRONMENT=sandbox
+KHALTI_ENVIRONMENT=sandbox
+FONEPAY_ENVIRONMENT=sandbox
+CONNECTIPS_ENVIRONMENT=sandbox
+
+# Live
+ESEWA_ENVIRONMENT=live
+KHALTI_ENVIRONMENT=live
+FONEPAY_ENVIRONMENT=live
+FONEPAY_VERIFICATION_MODE=txn_verification
+CONNECTIPS_ENVIRONMENT=live
+CONNECTIPS_BASE_URL=https://login.connectips.com
+```
+
+Use test credentials from each provider's sandbox dashboard with `sandbox`, and production credentials with `live`. Do not mix a sandbox key with `live` (or vice versa). If you cache configuration with `php artisan config:cache`, run `php artisan config:clear` after changing environment variables.
+
+Shared HTTP client timeouts (`PAYNGIN_HTTP_TIMEOUT` default `15` seconds, `PAYNGIN_HTTP_CONNECT_TIMEOUT` default `5` seconds):
 
 ```dotenv
 PAYNGIN_HTTP_TIMEOUT=15
@@ -447,7 +482,7 @@ if ($driver instanceof SupportsRefunds) {
 Environment:
 
 ```dotenv
-ESEWA_ENVIRONMENT=sandbox
+ESEWA_ENVIRONMENT=sandbox   # sandbox (default) | live
 ESEWA_PRODUCT_CODE=EPAYTEST
 ESEWA_SECRET_KEY=
 # ESEWA_FORM_URL=
@@ -467,7 +502,7 @@ Note: `rc-epay.esewa.com.np` / `rc.esewa.com.np` were unreachable from one devel
 Environment:
 
 ```dotenv
-KHALTI_ENVIRONMENT=sandbox
+KHALTI_ENVIRONMENT=sandbox   # sandbox (default) | live
 KHALTI_SECRET_KEY=
 PAYNGIN_WEBSITE_URL=https://your-app.test
 # KHALTI_BASE_URL=
@@ -487,7 +522,7 @@ PAYNGIN_WEBSITE_URL=https://your-app.test
 Environment:
 
 ```dotenv
-FONEPAY_ENVIRONMENT=sandbox
+FONEPAY_ENVIRONMENT=sandbox   # sandbox (default) | live
 FONEPAY_MERCHANT_CODE=
 FONEPAY_SECRET_KEY=
 FONEPAY_USERNAME=
@@ -511,8 +546,8 @@ FONEPAY_VERIFICATION_MODE=auto
 Environment:
 
 ```dotenv
-CONNECTIPS_ENVIRONMENT=sandbox
-CONNECTIPS_BASE_URL=https://uat.connectips.com
+CONNECTIPS_ENVIRONMENT=sandbox   # sandbox (default) | live
+CONNECTIPS_BASE_URL=https://uat.connectips.com   # live: https://login.connectips.com
 CONNECTIPS_MERCHANT_ID=
 CONNECTIPS_APP_ID=
 CONNECTIPS_APP_NAME=

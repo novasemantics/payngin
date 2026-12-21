@@ -26,6 +26,7 @@ return [
     'drivers' => [
 
         'esewa' => [
+            // Allowed values: sandbox (default) or live.
             'environment' => env('ESEWA_ENVIRONMENT', 'sandbox'),
             'product_code' => env('ESEWA_PRODUCT_CODE'),
             'secret_key' => env('ESEWA_SECRET_KEY'),
@@ -35,6 +36,7 @@ return [
         ],
 
         'khalti' => [
+            // Allowed values: sandbox (default) or live.
             'environment' => env('KHALTI_ENVIRONMENT', 'sandbox'),
             'secret_key' => env('KHALTI_SECRET_KEY'),
             'website_url' => env('PAYNGIN_WEBSITE_URL', env('APP_URL')),
@@ -43,6 +45,7 @@ return [
         ],
 
         'fonepay' => [
+            // Allowed values: sandbox (default) or live.
             'environment' => env('FONEPAY_ENVIRONMENT', 'sandbox'),
             'merchant_code' => env('FONEPAY_MERCHANT_CODE'),
             'secret_key' => env('FONEPAY_SECRET_KEY'),
@@ -50,12 +53,15 @@ return [
             'password' => env('FONEPAY_PASSWORD'),
             'client_api_base_url' => env('FONEPAY_CLIENT_API_BASE_URL'),
             'merchant_api_base_url' => env('FONEPAY_MERCHANT_API_BASE_URL'),
+            // Allowed values: auto (default), txn_verification or legacy.
             'verification_mode' => env('FONEPAY_VERIFICATION_MODE', 'auto'),
         ],
 
         'connectips' => [
+            // Allowed values: sandbox (default) or live.
             'environment' => env('CONNECTIPS_ENVIRONMENT', 'sandbox'),
-            'base_url' => env('CONNECTIPS_BASE_URL', 'https://uat.connectips.com'),
+            // Sandbox defaults to https://uat.connectips.com when null; live requires an explicit URL (https://login.connectips.com).
+            'base_url' => env('CONNECTIPS_BASE_URL'),
             'merchant_id' => env('CONNECTIPS_MERCHANT_ID'),
             'app_id' => env('CONNECTIPS_APP_ID'),
             'app_name' => env('CONNECTIPS_APP_NAME'),
